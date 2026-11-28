@@ -1,4 +1,14 @@
 export const lg = {
+  postEmbed: {
+    voteOnSkatehive: "Londa ku Skatehive",
+    "comments": "Ebirowoozo",
+    "account": "Erinnya lya Hive",
+    "vote": "Londa 100%",
+    "open": "Ggulawo ku Skatehive",
+    "pending": "Kakasa mu wallet yo",
+    "success": "Akalulu kaweerezeddwa",
+    "failed": "Akalulu tekakakasiddwa"
+},
   // TRANSLATION NEEDED: these are English fallbacks, not Luganda. See notes to Vlad.
   tip: {
     title: 'Tip',

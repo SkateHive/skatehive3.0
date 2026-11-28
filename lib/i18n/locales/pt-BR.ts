@@ -1,4 +1,14 @@
 export const ptBR = {
+  postEmbed: {
+    voteOnSkatehive: "Votar no Skatehive",
+    "comments": "Comentários",
+    "account": "Usuário Hive",
+    "vote": "Votar 100%",
+    "open": "Abrir no Skatehive",
+    "pending": "Confirme na sua carteira",
+    "success": "Voto enviado",
+    "failed": "Voto não confirmado"
+},
   tip: {
     title: 'Tip para',
     tabHive: 'Hive',

@@ -1,4 +1,14 @@
 export const en = {
+  postEmbed: {
+    voteOnSkatehive: "Upvote on Skatehive",
+    "comments": "Comments",
+    "account": "Hive username",
+    "vote": "Upvote 100%",
+    "open": "Open on Skatehive",
+    "pending": "Confirm in your wallet",
+    "success": "Vote sent",
+    "failed": "Vote was not confirmed"
+},
   tip: {
     title: 'Tip',
     tabHive: 'Hive',
