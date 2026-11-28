@@ -66,7 +66,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function PostEmbedPage({ params }: Props) {
   const post = await load(params);
   const fullUrl = `${APP_CONFIG.ORIGIN}/post/${encodeURIComponent(post.author)}/${encodeURIComponent(post.permlink)}`;
-  const excerpt = cleanExcerpt(post.body || "") || "Open the post to read the full story.";
+  const excerpt = cleanExcerpt(post.body || "");
 
   return (
     <main className={styles.canvas}>

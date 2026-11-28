@@ -37,7 +37,7 @@ export default function RootLayoutClient({ children }: { children: React.ReactNo
   const pathname = usePathname();
   if (pathname?.startsWith("/embed/")) {
     return <LocaleProvider>
-      <style>{`#splash-root { display: none !important } #app-root { display: block !important }`}</style>
+      <style>{`#splash-root { display: none !important } #app-root { display: block !important } html, body { overflow: auto !important }`}</style>
       {children}
     </LocaleProvider>;
   }

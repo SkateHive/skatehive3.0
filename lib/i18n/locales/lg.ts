@@ -5,7 +5,7 @@ export const lg = {
     "account": "Erinnya lya Hive",
     "vote": "Londa 100%",
     "open": "Ggulawo ku Skatehive",
-    "pending": "Kakasa mu Keychain",
+    "pending": "Kakasa mu wallet yo",
     "success": "Akalulu kaweerezeddwa",
     "failed": "Akalulu tekakakasiddwa"
 },

@@ -5,7 +5,7 @@ export const ptBR = {
     "account": "Usuário Hive",
     "vote": "Votar 100%",
     "open": "Abrir no Skatehive",
-    "pending": "Confirme no Keychain",
+    "pending": "Confirme na sua carteira",
     "success": "Voto enviado",
     "failed": "Voto não confirmado"
 },

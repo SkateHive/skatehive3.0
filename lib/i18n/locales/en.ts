@@ -5,7 +5,7 @@ export const en = {
     "account": "Hive username",
     "vote": "Upvote 100%",
     "open": "Open on Skatehive",
-    "pending": "Confirm in Keychain",
+    "pending": "Confirm in your wallet",
     "success": "Vote sent",
     "failed": "Vote was not confirmed"
 },
