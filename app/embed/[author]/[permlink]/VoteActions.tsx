@@ -48,7 +48,7 @@ export default function VoteActions({ author, permlink, fullUrl, allowVotes, com
       setStatus(success ? "success" : "failed");
     };
     try {
-      provider.requestVote(null, permlink, author, 10000, response => finish(response?.success === true));
+      provider.requestVote(null, permlink, author, 10000, (response: { success: boolean }) => finish(response?.success === true));
     } catch {
       finish(false);
     }
