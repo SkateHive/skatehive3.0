@@ -88,6 +88,7 @@ const ContentViews = memo(function ContentViews({
     profileData: ProfileData;
     username: string;
     onProfileUpdate: (data: Partial<ProfileData>) => void;
+    isOwner?: boolean;
   };
   username: string;
   snapsUsername?: string | null;
@@ -781,8 +782,14 @@ const ProfilePage = memo(function ProfilePage({ username }: ProfilePageProps) {
       profileData: hiveAccount ? profileData : activeProfileData,
       username: hiveLookupHandle || username,
       onProfileUpdate: updateProfileData,
+      // Compare the viewer's Hive account, not profileData.name (the display
+      // name), which rarely equals the handle and hid the add/remove buttons.
+      isOwner:
+        !!viewerHiveUsername &&
+        !!hiveLookupHandle &&
+        viewerHiveUsername.toLowerCase() === hiveLookupHandle.toLowerCase(),
     }),
-    [activeProfileData, hiveAccount, profileData, hiveLookupHandle, username, updateProfileData]
+    [activeProfileData, hiveAccount, profileData, hiveLookupHandle, username, updateProfileData, viewerHiveUsername]
   );
 
   // Use ref for debug payload — mutate in-place to keep stable object identity

@@ -19,15 +19,16 @@ interface VideoPartsViewProps {
   profileData: ProfileData;
   username: string;
   onProfileUpdate: (data: Partial<ProfileData>) => void;
+  isOwner?: boolean;
 }
 
 const VideoPartsView = memo(function VideoPartsView({
   profileData,
   username,
   onProfileUpdate,
+  isOwner = false,
 }: VideoPartsViewProps) {
   const { isOpen, onOpen, onClose } = useDisclosure();
-  const isOwner = profileData.name === username;
   const toast = useToast();
 
   const updateVideoParts = useCallback(
