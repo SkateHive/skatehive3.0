@@ -8,8 +8,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { HIVE_NODES } from "@/lib/hive/nodes";
 
-
 const FETCH_TIMEOUT = 8_000; // 8s per node
+// Total wall-time cap across all nodes: with six nodes the per-node timeout
+// alone could keep this (billed) function alive ~48 s when every node stalls.
+export const TOTAL_BUDGET_MS = 12_000;
 
 export async function POST(request: NextRequest) {
   let body: unknown;
@@ -21,11 +23,17 @@ export async function POST(request: NextRequest) {
 
   const payload = JSON.stringify(body);
   let lastError: string | null = null;
+  const deadline = Date.now() + TOTAL_BUDGET_MS;
 
   for (const node of HIVE_NODES) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      lastError = lastError ?? "total budget exhausted";
+      break;
+    }
     try {
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT);
+      const timeout = setTimeout(() => controller.abort(), Math.min(FETCH_TIMEOUT, remaining));
 
       const response = await fetch(node, {
         method: "POST",
