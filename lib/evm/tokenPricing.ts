@@ -5,23 +5,32 @@
  * tokens on two measured wallets). Pricing every contract on the free
  * CoinGecko API, 10 per call, one call after another, made one Base wallet
  * spend 21 calls with 0 successes (400, then 429) and ~1 s of the route.
- * The upstream (KeepKey/Zapper) already prices most Base tokens, so only the
- * plausible tokens it did not price go to CoinGecko, and only a capped few.
+ * Now only a capped few go, the most valuable first; the rest keep the
+ * upstream (KeepKey/Zapper) price.
  */
 
 /** Lido stETH tracks ETH ~1:1; used ONLY when no source has a price for it. */
 export const STETH_MAINNET = "0xae7ab96520de3a18e5e111b5eaab095312d7fe84";
 
-/** CoinGecko contracts per call and calls per chain. */
+/** Wrapped ETH is ETH: it takes the route's resolved ETH price, no lookup. */
+export const WETH: Record<number, string> = {
+  1: "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+  8453: "0x4200000000000000000000000000000000000006",
+  42161: "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+};
+
+/** CoinGecko contracts per call and per chain. */
 export const COINGECKO_BATCH = 10;
 export const COINGECKO_MAX_PER_CHAIN = 20;
 
 /** Below this many whole tokens a holding is dust whatever its price. */
 const DUST_BALANCE = 1e-6;
 
-// Spam airdrops advertise a site or a claim in the symbol/name.
+// Only a URL in the symbol/name: the one signal real tokens never carry.
+// Words like "reward" or non-ASCII tickers (USD₮0, Arbitrum's official USDT)
+// are not spam.
 const SPAM_PATTERN =
-  /https?:|www\.|\.(com|io|xyz|org|net|app|finance|site|online|top|live|vip|pro|cc|me|gg|to)\b|t\.me|claim|visit|reward|airdrop|voucher|bonus|gift/i;
+  /https?:|www\.|t\.me\/|\.(com|io|xyz|org|net|app|finance|site|online|top|live|vip|cc|gg)\b/i;
 
 export interface PricingCandidate {
   address: string; // lowercase contract
@@ -32,34 +41,36 @@ export interface PricingCandidate {
 }
 
 export function isSpamToken(t: Pick<PricingCandidate, "symbol" | "name">): boolean {
-  const text = `${t.symbol} ${t.name}`;
-  // Non-printable-ASCII symbols are look-alikes of real tickers (e.g. Cyrillic "USDС").
-  return SPAM_PATTERN.test(text) || /[^\x20-\x7e]/.test(t.symbol) || t.symbol === "UNKNOWN";
+  return SPAM_PATTERN.test(`${t.symbol} ${t.name}`);
 }
 
 /**
- * Contracts to send to CoinGecko: not already priced upstream, not spam, not
- * dust. Tokens with an Alchemy logo first (known tokens have one, spam rarely
- * does), then the largest balances; capped so one wallet cannot burn the
- * free-tier rate limit. Sorted so the same wallet hits the same cached URLs.
+ * Contracts to send to CoinGecko: not WETH, not spam, not dust. Capped so one
+ * wallet cannot burn the free-tier rate limit; the slots go to the largest
+ * known USD value (upstream price × balance), then tokens with an Alchemy
+ * logo, then the largest balance. Sorted so the same wallet hits the same
+ * cached URLs.
  */
 export function pickContractsToPrice(
   tokens: PricingCandidate[],
-  hasUpstreamPrice: (address: string) => boolean,
+  chainId: number,
+  knownPriceUsd: (address: string) => number,
   limit = COINGECKO_MAX_PER_CHAIN,
 ): string[] {
+  const value = (t: PricingCandidate) => knownPriceUsd(t.address) * t.balance;
   return tokens
-    .filter((t) => !hasUpstreamPrice(t.address) && !isSpamToken(t) && t.balance >= DUST_BALANCE)
-    .sort((a, b) => Number(!!b.logo) - Number(!!a.logo) || b.balance - a.balance)
+    .filter((t) => t.address !== WETH[chainId] && !isSpamToken(t) && t.balance >= DUST_BALANCE)
+    .sort((a, b) => value(b) - value(a) || Number(!!b.logo) - Number(!!a.logo) || b.balance - a.balance)
     .slice(0, limit)
     .map((t) => t.address)
     .sort();
 }
 
 /**
- * Price for one on-chain token: the upstream's when it has one, else
- * CoinGecko, else stETH ≈ ETH (explicit approximation), else 0 (unknown,
- * hidden by the client's dust filter).
+ * Price for one on-chain token. WETH = ETH. Otherwise CoinGecko when it
+ * answered (the upstream lags: it had ETH at $2,032 against $2,483), else the
+ * upstream's price — stale beats USD 0, which would hide a real holding —
+ * else stETH ≈ ETH (explicit approximation), else 0 (unknown).
  */
 export function resolveTokenPrice(input: {
   chainId: number;
@@ -68,8 +79,9 @@ export function resolveTokenPrice(input: {
   coingeckoUsd: number | undefined;
   ethPriceUsd: number;
 }): number {
-  if (input.upstreamUsd > 0) return input.upstreamUsd;
+  if (input.address === WETH[input.chainId] && input.ethPriceUsd > 0) return input.ethPriceUsd;
   if (input.coingeckoUsd && input.coingeckoUsd > 0) return input.coingeckoUsd;
+  if (input.upstreamUsd > 0) return input.upstreamUsd;
   if (input.chainId === 1 && input.address === STETH_MAINNET && input.ethPriceUsd > 0) {
     return input.ethPriceUsd;
   }

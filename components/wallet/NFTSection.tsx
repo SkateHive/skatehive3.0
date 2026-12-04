@@ -22,7 +22,6 @@ import { FaBug, FaExternalLinkAlt } from "react-icons/fa";
 
 const IS_DEV = process.env.NODE_ENV === "development";
 import { useAccount } from "wagmi";
-import { usePortfolioContext } from "../../contexts/PortfolioContext";
 import { DAO_ADDRESSES, ETH_ADDRESSES } from "@/config/app.config";
 
 /** Map raw network strings (e.g. "BASE_MAINNET", "base", "ETHEREUM") → Zapper path segment */
@@ -184,11 +183,12 @@ function NFTCard({ nft, index, formatEthValue }: { nft: any; index: number; form
 
 export default function NFTSection() {
   const { isConnected, address } = useAccount();
-  const { isLoading, error } = usePortfolioContext();
   const [hideFloorless, setHideFloorless] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
   const [daoNFTs, setDaoNFTs] = useState<any[]>([]);
   const [portfolioNFTs, setPortfolioNFTs] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => { setIsMounted(true); }, []);
 
@@ -204,10 +204,21 @@ export default function NFTSection() {
   // NFTs are left out of the main portfolio response (size and latency); the Art tab asks for them.
   useEffect(() => {
     if (!address) return;
+    let cancelled = false;
+    setIsLoading(true);
+    setError(null);
     fetch(`/api/portfolio/${address}?only=nfts`)
-      .then((r) => r.json())
-      .then((data) => setPortfolioNFTs(Array.isArray(data.nfts) ? data.nfts : []))
-      .catch(console.error);
+      .then(async (r) => {
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.message || "Failed to load NFTs");
+        if (!cancelled) setPortfolioNFTs(Array.isArray(data.nfts) ? data.nfts : []);
+      })
+      .catch((err) => {
+        console.error(err);
+        if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load NFTs");
+      })
+      .finally(() => { if (!cancelled) setIsLoading(false); });
+    return () => { cancelled = true; };
   }, [address]);
 
   const filteredNFTs = useMemo(() => {
@@ -285,7 +296,7 @@ export default function NFTSection() {
         </Alert>
       )}
 
-      {filteredNFTs.length === 0 && !isLoading && (
+      {filteredNFTs.length === 0 && !isLoading && !error && (
         <Box py={12} textAlign="center">
           <Text color="dim">No Gnars or Skatehive DAO NFTs found</Text>
         </Box>

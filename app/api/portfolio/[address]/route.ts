@@ -66,15 +66,15 @@ function isSupportedNativeEthToken(token: {
   );
 }
 
-// Fetch NFTs from Alchemy API (Base chain only)
-async function fetchAlchemyNFTs(address: string, apiKey: string) {
+// Fetch NFTs from Alchemy API (Base chain only). null = the lookup failed.
+async function fetchAlchemyNFTs(address: string, apiKey: string): Promise<any[] | null> {
   try {
     const url = `https://base-mainnet.g.alchemy.com/nft/v3/${apiKey}/getNFTsForOwner?owner=${address}&withMetadata=true&pageSize=100`;
     const response = await fetch(url);
     
     if (!response.ok) {
       console.error(`Alchemy API error: ${response.status}`);
-      return [];
+      return null;
     }
 
     const data = await response.json();
@@ -119,7 +119,7 @@ async function fetchAlchemyNFTs(address: string, apiKey: string) {
     });
   } catch (error) {
     console.error('Error fetching Base NFTs from Alchemy:', error);
-    return [];
+    return null;
   }
 }
 
@@ -264,27 +264,24 @@ export async function GET(
     const alchemyApiKey =
       process.env.ALCHEMY_API_KEY || process.env.NEXT_PUBLIC_ALCHEMY_KEY;
 
-    const keepkeyPromise = fetchKeepKeyPortfolio(address);
-
     // Art tab only: NFTs are ~0.5 MB and up to 1.2 s from Alchemy, and nothing
     // else in the wallet reads them, so the main response leaves them out.
+    // The tab shows Gnars (Base) only, so Alchemy's Base NFTs are enough and
+    // KeepKey is skipped.
     if (request.nextUrl.searchParams.get("only") === "nfts") {
-      if (!alchemyApiKey) console.warn('[Portfolio API] NEXT_PUBLIC_ALCHEMY_KEY not found in env');
-      const [keepkey, baseNFTs, coingeckoEthPriceUsd] = await Promise.all([
-        keepkeyPromise,
-        alchemyApiKey ? fetchAlchemyNFTs(address, alchemyApiKey) : Promise.resolve([]),
-        fetchCoinGeckoEthPriceUsd(),
-      ]);
-      const ethPrice = resolveEthPriceUsd({
-        coingeckoUsd: coingeckoEthPriceUsd,
-        upstreamUsd: upstreamEthPriceUsd(upstreamTokens(keepkey.rawData)),
-      });
-      const rawNfts = Array.isArray(keepkey.rawData.nfts) ? keepkey.rawData.nfts : [];
-      return NextResponse.json(
-        { nfts: transformNfts([...rawNfts, ...baseNFTs], ethPrice.priceUsd ?? 0) },
-        { headers: keepkey.ok ? CACHE_HEADERS : undefined },
-      );
+      if (!alchemyApiKey) {
+        console.warn('[Portfolio API] NEXT_PUBLIC_ALCHEMY_KEY not found in env');
+        return NextResponse.json({ nfts: [] }); // same as before: no key, no Base NFTs
+      }
+      const baseNFTs = await fetchAlchemyNFTs(address, alchemyApiKey);
+      if (!baseNFTs) {
+        return NextResponse.json({ message: "NFT lookup failed" }, { status: 502 });
+      }
+      // Alchemy NFTs carry their value in ETH already; no ETH price needed.
+      return NextResponse.json({ nfts: transformNfts(baseNFTs, 0) }, { headers: CACHE_HEADERS });
     }
+
+    const keepkeyPromise = fetchKeepKeyPortfolio(address);
 
     // Independent sources start together; each keeps its own error handling.
     const nativeBalancesPromise = isEvmAddress
@@ -391,7 +388,7 @@ export async function GET(
     });
 
     const fundedNativeBalances = nativeBalances.filter((balance) => balance.balance > 0);
-    // Price source order matches erc20Balances.ts: CoinGecko wins, the upstream
+    // Price source order matches lib/evm/tokenPricing.ts: CoinGecko wins, the upstream
     // indexer is only the fallback. It used to be the other way round — the
     // upstream price short-circuited CoinGecko whenever it was above zero, and
     // it was stale enough to report ETH near $2,032 against a $2,483 market.
@@ -479,13 +476,13 @@ export async function GET(
     for (const token of upstreamErc20) byKey.set(tokenKey(token.network, token.address), token);
     const upstreamPrice = (network: unknown, addr: unknown) =>
       Number(byKey.get(tokenKey(network, addr))?.token?.price ?? 0);
-    // CoinGecko only for plausible tokens the upstream did not price; chains in parallel.
+    // CoinGecko for the most valuable plausible tokens (capped), chains in parallel.
     const okResults = erc20Results.filter((r) => r.ok); // failed chain: keep upstream, never zero
     const coingeckoPrices = await Promise.all(
       okResults.map((r) =>
         fetchTokenPricesUsd(
           r.chainId,
-          pickContractsToPrice(r.tokens, (addr) => upstreamPrice(r.network, addr) > 0),
+          pickContractsToPrice(r.tokens, r.chainId, (addr) => upstreamPrice(r.network, addr)),
         ),
       ),
     );
@@ -495,8 +492,9 @@ export async function GET(
       for (const t of result.tokens) {
         const k = tokenKey(t.network, t.address);
         if (byKey.has(k)) onChainOverrides++; else onChainNew++;
-        // Balance always from chain. A stale price beats USD 0, which would
-        // hide a real holding behind the dust filter.
+        // Balance always from chain. Price: WETH = ETH; else CoinGecko when it
+        // answered; else the upstream's (stale beats USD 0, which would hide a
+        // real holding behind the dust filter). See resolveTokenPrice.
         const price = resolveTokenPrice({
           chainId: t.chainId,
           address: t.address,
@@ -568,8 +566,15 @@ export async function GET(
       nfts: [],
     };
 
+    // Only a complete answer goes to the CDN; a partial one would stick for a minute.
+    const complete =
+      keepkey.ok &&
+      erc20Results.every((r) => r.ok) &&
+      (!isEvmAddress || nativeBalances.length === SUPPORTED_NATIVE_ETH_CHAIN_IDS.size) &&
+      defi.errors.length === 0 &&
+      tokenReadErrors.length === 0;
     return NextResponse.json(transformedData, {
-      headers: keepkey.ok ? CACHE_HEADERS : undefined,
+      headers: complete ? CACHE_HEADERS : undefined,
     });
   } catch (error) {
     console.error('Error fetching portfolio:', error);
