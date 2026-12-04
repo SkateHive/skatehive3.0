@@ -117,6 +117,18 @@ async function refreshPreview(url, permlink) {
   }
 }
 
+function rememberEdit(current, sealed) {
+  // Once broadcast returns success, never offer the old plaintext edit again, even if RPC indexing lags.
+  const after = { ...current, ...sealed };
+  submitted.set(current.permlink, { before: version(current), after });
+  if (selected?.permlink === current.permlink) show(after);
+  for (const button of el("posts").children) {
+    if (button.dataset.permlink === current.permlink) button.textContent = "🔒 " + current.permlink;
+  }
+  const refreshUrl = new URL("/api/private-posts/refresh", location.pathname.startsWith("/private-magposts/") ? location.origin : "https://skatehive.app");
+  void refreshPreview(refreshUrl, current.permlink);
+}
+
 el("more").onclick = () => run(more);
 el("lookup").onsubmit = event => {
   event.preventDefault();
@@ -151,18 +163,85 @@ el("action").onclick = () => run(async () => {
   }
   el("status").textContent = "Confira a edição deste post na Keychain.";
   const receipt = await walletCall("requestBroadcast", author, [operation], "Posting");
-  // Once broadcast returns success, never offer the old plaintext edit again, even if RPC indexing lags.
-  const after = { ...current, ...sealed };
-  submitted.set(current.permlink, { before: version(current), after });
-  show(after);
-  for (const button of el("posts").children) {
-    if (button.dataset.permlink === current.permlink) button.textContent = "🔒 " + current.permlink;
-  }
-  const refreshUrl = new URL("/api/private-posts/refresh", location.pathname.startsWith("/private-magposts/") ? location.origin : "https://skatehive.app");
-  void refreshPreview(refreshUrl, current.permlink);
+  rememberEdit(current, sealed);
   el("status").textContent = "Edição enviada à Hive." + (receipt?.id ? " Transação " + receipt.id : "");
 });
 run(async () => {
   if (params.has("permlink")) await choose(permlinkFrom(params.get("permlink")));
   await more();
+});
+
+let plan;
+const progress = message => { el("progress").textContent = message; };
+el("scan").onclick = () => run(async () => {
+  plan = null;
+  el("confirm").hidden = true;
+  el("batchReview").hidden = true;
+  el("batchItems").replaceChildren();
+  el("status").textContent = "";
+  const { allPermlinks, prepareBatch } = await import("./batch.mjs");
+  if (!window.dhive) await new Promise((resolve, reject) => {
+    const library = document.createElement("script");
+    library.src = new URL("./vendor/dhive.js", import.meta.url).href;
+    library.onload = resolve;
+    library.onerror = () => reject(new Error("Não foi possível carregar a biblioteca Hive."));
+    document.head.append(library);
+  });
+  const links = await allPermlinks(author, rpc, count => progress("Buscando todas as publicações… " + count));
+  plan = await prepareBatch({author, links, rpc, getPost, locked, dhive:window.dhive,
+    progress: n => progress("Preparando a prévia: " + n + " de " + links.length)});
+  el("summary").textContent = "@" + author + " · " + links.length + " publicações originais em todas as comunidades. " +
+    plan.entries.length + " para criptografar em " + plan.groups.length + " transações. " +
+    plan.privateLinks.length + " já privadas. " + plan.skipped.length + " fora do lote.";
+  const descriptions = [
+    ...plan.entries.map(({post}) => (post.title || "Sem título") + " · " + post.permlink),
+    ...plan.skipped.map(([link, reason]) => link + " · Fora do lote: " + reason)
+  ];
+  for (const text of descriptions) {
+    const li = document.createElement("li");
+    li.textContent = text;
+    el("batchItems").append(li);
+  }
+  el("batchReview").hidden = false;
+  el("confirm").textContent = "Confirmar " + plan.entries.length + " edições na Keychain";
+  el("confirm").hidden = !plan.entries.length;
+  progress(plan.entries.length ? "Revise a lista antes de confirmar. Nenhuma edição foi enviada." : "Prévia concluída.");
+});
+el("confirm").onclick = () => run(async () => {
+  if (!plan?.entries.length) return;
+  const { verifyBatchWallet } = await import("./batch.mjs");
+  let confirmed = 0;
+  let already = 0;
+  try {
+    progress("Confirme na Keychain a leitura de teste da primeira publicação.");
+    await verifyBatchWallet(author, plan.entries[0]);
+    for (const [index, group] of plan.groups.entries()) {
+      const accounts = await rpc("condenser_api.get_accounts", [[author]]);
+      if (accounts.find(a => a.name === author)?.memo_key !== plan.memoKey) throw new Error("A chave de memo mudou.");
+      const remaining = [];
+      for (let start = 0; start < group.length; start += 5) {
+        const chunk = group.slice(start, start + 5);
+        const latest = await Promise.all(chunk.map(entry => getPost(entry.post.permlink)));
+        for (const [i, post] of latest.entries()) {
+          if (locked(post)) { already++; continue; }
+          if (version(post) !== version(chunk[i].post)) throw new Error("Houve outra edição em " + post.permlink + ".");
+          remaining.push(chunk[i]);
+        }
+      }
+      if (!remaining.length) continue;
+      progress("Keychain · transação " + (index + 1) + " de " + plan.groups.length + " · " + remaining.length + " edições.");
+      await walletCall("requestBroadcast", author, remaining.map(entry => entry.op), "Posting");
+      confirmed += remaining.length;
+      for (const entry of remaining) rememberEdit(entry.post, entry.sealed);
+    }
+    progress("Concluído: " + confirmed + " edições enviadas. " + already + " já estavam privadas ao assinar." +
+      (plan.skipped.length ? " Fora do lote: " + plan.skipped.length + "." : ""));
+    el("status").textContent = "";
+  } catch (error) {
+    progress("Lote interrompido. Edições com envio confirmado: " + confirmed + ". Gere uma nova prévia para retomar.");
+    throw error;
+  } finally {
+    el("confirm").hidden = true;
+    plan = null;
+  }
 });

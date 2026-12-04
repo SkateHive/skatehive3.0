@@ -38,42 +38,53 @@ export function walletCall(method, ...args) {
   });
 }
 
-export async function openPost(author, body, metadata) {
+const walletUnwrap = (author, wrapped) => walletCall("requestVerifyKey", author, wrapped, "Memo");
+const walletWrap = (author, memo) => walletCall("requestEncodeMessage", author, author, memo, "Memo");
+
+export async function openPost(author, body, metadata, unwrap = walletUnwrap) {
   const envelope = metadataObject(metadata)?.encrypted;
   if (envelope?.v !== 1 || envelope.alg !== "aes-256-gcm" || !body.startsWith(PREFIX)) {
     throw new Error("Formato de publicação criptografada desconhecido.");
   }
   const wrapped = envelope.keys?.[author];
   if (typeof wrapped !== "string" || !wrapped.startsWith("#")) throw new Error("Chave de leitura ausente.");
-  const memo = await walletCall("requestVerifyKey", author, wrapped, "Memo");
+  const memo = await unwrap(author, wrapped);
   const raw = bytes(String(memo).replace(/^#/, ""));
   if (raw.length !== 32) throw new Error("Chave de leitura inválida.");
   const key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
   const plaintext = await crypto.subtle.decrypt({
     name: "AES-GCM", iv: bytes(envelope.iv), additionalData: encoder.encode(PREFIX + author)
   }, key, bytes(body.slice(PREFIX.length)));
-  return JSON.parse(decoder.decode(plaintext));
+  const data = envelope.compression === "gzip"
+    ? await new Response(new Blob([plaintext]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()
+    : plaintext;
+  return JSON.parse(decoder.decode(data));
 }
 
-export async function sealPost(author, payload, parentPermlink) {
+export async function sealPost(author, payload, parentPermlink, wrap = walletWrap, unwrap = walletUnwrap) {
   const rawKey = crypto.getRandomValues(new Uint8Array(32));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await crypto.subtle.importKey("raw", rawKey, "AES-GCM", false, ["encrypt"]);
   const plaintext = JSON.stringify(payload);
+  let data = encoder.encode(plaintext);
+  const compress = data.length > 24000 && typeof CompressionStream === "function" && typeof DecompressionStream === "function";
+  if (compress) {
+    data = new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer());
+  }
   const ciphertext = await crypto.subtle.encrypt({
     name: "AES-GCM", iv, additionalData: encoder.encode(PREFIX + author)
-  }, key, encoder.encode(plaintext));
-  const wrapped = await walletCall("requestEncodeMessage", author, author, "#" + base64(rawKey), "Memo");
+  }, key, data);
+  const wrapped = await wrap(author, "#" + base64(rawKey));
   if (typeof wrapped !== "string" || !/^#[1-9A-HJ-NP-Za-km-z]{60,}$/.test(wrapped)) {
     throw new Error("A carteira não retornou uma chave de memo cifrada.");
   }
   const body = PREFIX + base64(new Uint8Array(ciphertext));
   const json_metadata = JSON.stringify({
     app: "skatehive/private-v1", tags: /^[a-z0-9-]+$/.test(parentPermlink) ? [parentPermlink] : [],
-    image: [publishedImage], thumbnail: [publishedImage], encrypted: { v: 1, alg: "aes-256-gcm", iv: base64(iv), keys: { [author]: wrapped } }
+    image: [publishedImage], thumbnail: [publishedImage], encrypted: { v: 1, alg: "aes-256-gcm", iv: base64(iv), ...(compress && { compression: "gzip" }), keys: { [author]: wrapped } }
   });
-  // Exercise the actual wallet's recovery path before allowing a public edit.
-  if (JSON.stringify(await openPost(author, body, json_metadata)) !== plaintext) {
+  // Verify the serialized edit with the matching memo decoder before broadcast.
+  if (JSON.stringify(await openPost(author, body, json_metadata, unwrap)) !== plaintext) {
     throw new Error("Falha ao verificar a recuperação da publicação.");
   }
   return { title: "Private post", body, json_metadata };
