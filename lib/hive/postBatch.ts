@@ -2,8 +2,8 @@
  * Loads posts with `bridge.get_post`, collecting the calls made within a short
  * window into one JSON-RPC batch. The batch goes straight from the browser to
  * a Hive node (free), not through the /api/hive proxy (a paid Vercel function),
- * and moves to the next node in HIVE_NODES when one fails. Posts are cached for
- * the page's lifetime, so a parent shared by several notifications loads once.
+ * and moves to the next node in HIVE_NODES when one fails. Posts are cached
+ * until clearPostCache(), so a parent shared by several notifications loads once.
  */
 import type { Discussion } from "@hiveio/dhive";
 import { HIVE_NODES } from "@/lib/hive/nodes";
@@ -85,6 +85,11 @@ async function flush() {
     const error = err instanceof Error ? err : new Error(String(err));
     batch.forEach((p) => p.reject(error));
   }
+}
+
+/** Drops cached posts, so votes cast since the last visit show up. */
+export function clearPostCache() {
+  cache.clear();
 }
 
 export function loadPost(author: string, permlink: string): Promise<Discussion> {

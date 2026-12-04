@@ -22,7 +22,7 @@ globalThis.fetch = (async (url: string, init?: { body?: string }) => {
 }) as typeof fetch;
 
 async function main() {
-  const { loadPost, resultsById } = await import("../postBatch");
+  const { loadPost, resultsById, clearPostCache } = await import("../postBatch");
 
   assert.deepStrictEqual(
     resultsById([{ id: 1, result: "b" }, { id: 0, result: "a" }], 2),
@@ -53,6 +53,10 @@ async function main() {
   deadNode = "";
   await loadPost("alice", "p2");
   assert.strictEqual(sent.length, 0, "a loaded post comes from the cache");
+  clearPostCache();
+  await loadPost("alice", "p2");
+  assert.strictEqual(sent.length, 1, "clearPostCache forces a fresh load");
+  sent.length = 0;
 
   await assert.rejects(loadPost("gone", "gone"), /deleted/);
   await assert.rejects(loadPost("gone", "gone"), /deleted/);

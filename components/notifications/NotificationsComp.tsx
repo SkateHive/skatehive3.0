@@ -16,6 +16,7 @@ import { KeyTypes } from "@aioha/aioha";
 import { Notifications } from "@hiveio/dhive";
 import { useNotifications } from "@/contexts/NotificationContext";
 import { fetchNewNotifications } from "@/lib/hive/client-functions";
+import { clearPostCache } from "@/lib/hive/postBatch";
 import NotificationItem, { type NotificationItemData } from "./NotificationItem";
 import AppNotificationItem from "./AppNotificationItem";
 import {
@@ -45,6 +46,8 @@ export default function NotificationsComp({ username }: NotificationCompProps) {
 
   useEffect(() => {
     let cancelled = false;
+    // Fresh posts on each visit: cached active_votes would hide a vote cast since.
+    clearPostCache();
     setIsLoading(true);
     fetchNewNotifications(username).then((list) => {
       if (cancelled) return;
