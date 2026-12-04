@@ -13,7 +13,9 @@ import {
 } from "@chakra-ui/react";
 import { useAioha } from "@aioha/react-ui";
 import { KeyTypes } from "@aioha/aioha";
+import { Notifications } from "@hiveio/dhive";
 import { useNotifications } from "@/contexts/NotificationContext";
+import { fetchNewNotifications } from "@/lib/hive/client-functions";
 import NotificationItem, { type NotificationItemData } from "./NotificationItem";
 import AppNotificationItem from "./AppNotificationItem";
 import {
@@ -31,15 +33,28 @@ export default function NotificationsComp({ username }: NotificationCompProps) {
   const t = useTranslations('notificationsPage');
   const { user, aioha } = useAioha();
   const {
-    notifications,
     appNotifications,
-    isLoading,
     lastReadDate,
-    refreshNotifications,
     markNotificationsAsRead,
     markAppNotificationsAsRead,
   } = useNotifications();
   const [filter, setFilter] = useState<string>("all");
+  // Only this page needs the list; the badge elsewhere uses the unread count.
+  const [notifications, setNotifications] = useState<Notifications[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    let cancelled = false;
+    setIsLoading(true);
+    fetchNewNotifications(username).then((list) => {
+      if (cancelled) return;
+      setNotifications(list ?? []);
+      setIsLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [username]);
 
   // App notifications (cross-post approved / rejected …) are marked read just
   // by opening this page — unlike the Hive ones, there's no custom_json to
@@ -87,10 +102,8 @@ export default function NotificationsComp({ username }: NotificationCompProps) {
       ],
       KeyTypes.Posting
     );
-    // Update the context with the new read date
+    // Marking read changes only the read date, so the list stays as it is.
     markNotificationsAsRead();
-    // Refresh notifications to get the latest state
-    await refreshNotifications();
   }
 
   // Sort notifications by date descending

@@ -9,6 +9,7 @@ import { VideoPart } from "@/types/VideoPart";
 import { HIVE_CONFIG } from '@/config/app.config';
 import fetchAccount from "@/lib/hive/fetchAccount";
 import { mergeHiveProfileMetadata } from "@/lib/hive/profile-metadata";
+import { parseUnreadNotifications } from "@/lib/notifications/unread";
 
 
 interface HiveKeychainResponse {
@@ -477,6 +478,27 @@ export async function fetchNewNotifications(username: string) {
   }
 }
 
+/**
+ * Unread count and last-read date in one bridge call. When the bridge fails,
+ * the date comes from the account-history scan and the count is 0, since
+ * account_notifications is a bridge call too and would fail the same way.
+ */
+export async function getUnreadNotifications(
+  username: string
+): Promise<{ lastRead: string; unread: number }> {
+  try {
+    const parsed = parseUnreadNotifications(
+      await HiveClient.call('bridge', 'unread_notifications', { account: username })
+    );
+    if (parsed) return parsed;
+  } catch {
+    // fall through to the history scan
+  }
+  return { lastRead: await getLastReadNotificationDate(username), unread: 0 };
+}
+
+// shortcut: reads only the last 1000 ops, so an older last-read falls back to 1970;
+// only used when bridge.unread_notifications fails.
 export async function getLastReadNotificationDate(username: string): Promise<string> {
   try {
     const params = {
