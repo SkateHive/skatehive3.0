@@ -45,7 +45,7 @@ const replacePixbee = (s: string) => (s?.toLowerCase() === "pixbee" ? "skatebank
 type DirectionFilter = "all" | "in" | "out" | "acc";
 
 export default function HiveTransactionHistory({ searchAccount }: { searchAccount: string }) {
-  const { aioha } = useAioha();
+  const { user: aiohaUser, aioha } = useAioha();
   const toast = useToast();
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -231,6 +231,8 @@ export default function HiveTransactionHistory({ searchAccount }: { searchAccoun
               const [amt, currency] = tx.amount.split(" ");
               const rawMemo = tx.memo ?? "";
               const isEncrypted = rawMemo.startsWith("#");
+              // Decrypting needs Keychain; email logins have no Aioha user.
+              const canDecrypt = isEncrypted && !!aiohaUser && !decryptedMemos[idx];
               const displayMemo = decryptedMemos[idx] ?? (isEncrypted ? "encrypted" : rawMemo);
               const counterparty = replacePixbee(isIncoming ? tx.from : tx.to);
 
@@ -326,9 +328,9 @@ export default function HiveTransactionHistory({ searchAccount }: { searchAccoun
                     </HStack>
                     {displayMemo && (
                       <Tooltip label={isEncrypted && decryptedMemos[idx] ? decryptedMemos[idx] : displayMemo} hasArrow>
-                        <HStack spacing={1} cursor={isEncrypted && !decryptedMemos[idx] ? "pointer" : "default"}
-                          onClick={() => { if (isEncrypted && !decryptedMemos[idx]) handleDecrypt(idx, rawMemo); }}>
-                          {isEncrypted && !decryptedMemos[idx] && <Box color="dim"><FaLock size={8} /></Box>}
+                        <HStack spacing={1} cursor={canDecrypt ? "pointer" : "default"}
+                          onClick={() => { if (canDecrypt) handleDecrypt(idx, rawMemo); }}>
+                          {canDecrypt && <Box color="dim"><FaLock size={8} /></Box>}
                           <Text fontSize="xs" color="dim" fontFamily="mono" noOfLines={1}>
                             {displayMemo.length > 45 ? `${displayMemo.slice(0, 45)}…` : displayMemo}
                           </Text>

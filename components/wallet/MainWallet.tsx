@@ -375,6 +375,14 @@ export default function MainWallet({ username }: MainWalletProps) {
                       btcValue={btcValue}
                     />
 
+                    {/* Saved balance shown while get_accounts refreshes it */}
+                    {isLoading && hasAccountForUser && (
+                      <HStack justify="center" mb={2} color="dim" fontSize="xs">
+                        <Spinner size="xs" />
+                        <Text>{t("wallet.updating")}</Text>
+                      </HStack>
+                    )}
+
                     {/* Chain filter pills */}
                     <HStack spacing={2} mb={4} flexWrap="wrap" justify="center">
                       {chainFilterButtons
