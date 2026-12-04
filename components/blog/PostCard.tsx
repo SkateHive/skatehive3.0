@@ -467,7 +467,7 @@ export default function PostCard({
           justifyContent="center"
           bg="muted"
         >
-          {isLocked ? <PrivateCover alt={title} style={{height:"100%"}} /> : imageUrls.length > 0 ? (
+          {isLocked ? <PrivateCover post={rawPost} alt={title} style={{height:"100%"}} /> : imageUrls.length > 0 ? (
             <Image
               src={imageUrls[0]}
               alt={title}
@@ -776,7 +776,7 @@ export default function PostCard({
               justifyContent="center"
               zIndex={2}
             >
-               {isLocked ? <PrivateCover alt={title} style={{height:200}} /> : imageUrls.length > 0 ? (
+               {isLocked ? <PrivateCover post={rawPost} alt={title} style={{height:200}} /> : imageUrls.length > 0 ? (
                  hasMultipleImages ? (
                    <Swiper
                      spaceBetween={10}

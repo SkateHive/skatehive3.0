@@ -81,7 +81,7 @@ function Reader({ post, reader, canOpen }: { post: Discussion; reader: string; c
         </>
       ) : (
         <>
-          <PrivateCover />
+          <PrivateCover post={post} />
           {hasPostPassword(metadata) && <form onSubmit={event => { event.preventDefault(); if (!busy && password) void unlock(true); }}>
             <FormControl isRequired isDisabled={busy}>
               <FormLabel>{share("label")}</FormLabel>

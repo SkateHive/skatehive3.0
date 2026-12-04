@@ -38,7 +38,7 @@ const SnapGridItem = React.memo(
 
     const opened = usePrivateProfile()?.read(snap);
     if (opened) return <UnlockedPreview author={snap.author} permlink={snap.permlink} plain={opened} />;
-    if (hasPrivateContent(snap)) return <Link href={`/post/${snap.author}/${snap.permlink}`}><PrivateCover alt={snap.title || "Private snap"} /></Link>;
+    if (hasPrivateContent(snap)) return <Link href={`/post/${snap.author}/${snap.permlink}`}><PrivateCover post={snap} alt={snap.title || "Private snap"} /></Link>;
 
     return (
       <Box

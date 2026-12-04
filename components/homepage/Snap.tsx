@@ -123,7 +123,7 @@ const Snap = React.memo(function Snap(props: SnapProps) {
     return (
       <Box p={4}>
         <a href={`/post/${encodeURIComponent(discussion.author)}/${encodeURIComponent(discussion.permlink)}`}>
-          <PrivateCover style={{maxWidth:320}} />
+          <PrivateCover post={discussion} style={{maxWidth:320}} />
           🔒 {t("title")} · @{discussion.author}
         </a>
       </Box>
