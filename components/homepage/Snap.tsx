@@ -453,7 +453,11 @@ function PublicSnap({
       ...prev,
       [permlink]: !prev[permlink],
     }));
-    if (!inlineComposerStates[permlink]) {
+    // A thread from useComments already holds its replies; don't fetch them again.
+    const loaded = discussion.replies as unknown[] | undefined;
+    if (!inlineComposerStates[permlink] && loaded?.length && typeof loaded[0] === "object") {
+      setInlineRepliesMap((prev) => ({ ...prev, [permlink]: prev[permlink] ?? (loaded as Discussion[]) }));
+    } else if (!inlineComposerStates[permlink]) {
       setInlineRepliesLoading((prev) => ({ ...prev, [permlink]: true }));
       try {
         const replies = await fetchFilteredReplies(

@@ -31,10 +31,8 @@ function getNestedValue(obj: any, path: string): string {
 
 export function LocaleProvider({ children }: { children: React.ReactNode }) {
   const [locale, setLocaleState] = useState<Locale>(defaultLocale);
-  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
     // Load saved locale from localStorage
     try {
       const saved = localStorage.getItem(LOCALE_STORAGE_KEY);
@@ -73,11 +71,6 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
     }
     return value;
   }, [locale]);
-
-  // Prevent hydration mismatch by rendering children only after mount
-  if (!mounted) {
-    return <>{children}</>;
-  }
 
   return (
     <LocaleContext.Provider value={{ locale, setLocale, t }}>
