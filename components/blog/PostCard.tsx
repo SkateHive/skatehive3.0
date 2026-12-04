@@ -1,4 +1,4 @@
-import { publicPostPreview } from "@/lib/hive/privatePostPreview";
+import { hasPrivateContent, publicPostPreview } from "@/lib/hive/privatePostPreview";
 import dynamic from "next/dynamic";
 import {
   Box,
@@ -76,6 +76,7 @@ export default function PostCard({
   listView = false,
   hideAuthorInfo = false,
 }: PostCardProps) {
+  const isLocked = hasPrivateContent(rawPost);
   const post = useMemo(() => publicPostPreview(rawPost), [rawPost]);
   const { title, author, body, json_metadata, created } = post;
   const postDate = getPostDate(created);
@@ -238,6 +239,7 @@ export default function PostCard({
   }, [body, listView]);
 
   const mediaData = useMemo(() => {
+    if (isLocked) return { imageUrls: ["/images/private-post-noise.png"] };
     const optimize = (imgs: string[]) =>
       Array.from(new Set(imgs))
         .filter((img) => typeof img === "string" && img.length > 0 && !failedImages.has(img))
@@ -269,7 +271,7 @@ export default function PostCard({
     }
 
     return { imageUrls: [default_thumbnail] };
-  }, [body, json_metadata, failedImages, default_thumbnail]);
+  }, [isLocked, body, json_metadata, failedImages, default_thumbnail]);
 
   const { imageUrls } = mediaData;
   const hasMultipleImages = imageUrls.length > 1;
@@ -316,6 +318,7 @@ export default function PostCard({
 
   // Enhanced function to handle image load errors with fallback
   function handleImageError(e: React.SyntheticEvent<HTMLImageElement, Event>) {
+    if (isLocked) return;
     const img = e.currentTarget;
     const originalSrc = img.src;
 
