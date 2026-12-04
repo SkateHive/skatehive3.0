@@ -639,6 +639,7 @@ export const ptBR = {
     },
   },
   composePrivacy: {
+    privateSnap: "Só eu · Snap",
     visibility: "Visibilidade",
     public: "Público",
     startPrivate: "Criar um post só para mim",

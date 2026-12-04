@@ -641,6 +641,7 @@ export const lg = {
     },
   },
   composePrivacy: {
+    privateSnap: "Nze nzekka · Snap",
     visibility: "Ani asobola okulaba",
     public: "Bonna",
     startPrivate: "Wandiika ekigambo ekyange nzekka",

@@ -1,9 +1,19 @@
+import { inScope } from "./scope.mjs";
 import { isPrivatePost, openPost, PREFIX, sealPost, walletCall } from "./crypto.mjs";
 
 const el = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const requestedAuthor = params.get("author") || "xvlad";
 const author = /^[a-z][a-z0-9.-]{2,15}$/.test(requestedAuthor) ? requestedAuthor : "xvlad";
+const kind = params.get("kind") === "snaps" ? "snaps" : "posts";
+const otherScope = new URLSearchParams({author, kind: kind === "snaps" ? "posts" : "snaps"});
+el("scopeLink").href = "?" + otherScope;
+el("scopeLink").textContent = kind === "snaps" ? "Ver MagPosts" : "Ver snaps";
+if (kind === "snaps") {
+  document.title = "Snaps privados · SkateHive";
+  el("heading").textContent = "Snaps privados";
+  el("scan").textContent = "Criptografar todos os snaps";
+}
 const seen = new Set();
 const submitted = new Map();
 let cursor = null;
@@ -43,7 +53,7 @@ function permlinkFrom(input) {
 
 async function getPost(permlink) {
   const post = await rpc("condenser_api.get_content", [author, permlink]);
-  if (post?.author !== author || post?.permlink !== permlink || post.parent_author !== "" || !post.body) {
+  if (post?.author !== author || post?.permlink !== permlink || !inScope(post, kind) || !post.body) {
     throw new Error("Publicação original não encontrada nesta conta.");
   }
   const pending = submitted.get(permlink);
@@ -123,12 +133,12 @@ async function choose(permlink) {
 
 async function more() {
   const page = await rpc("bridge.get_account_posts", {
-    account: author, sort: "posts", limit: 20,
+    account: author, sort: kind === "snaps" ? "comments" : "posts", limit: 20,
     ...(cursor && { start_author: author, start_permlink: cursor })
   });
   if (!Array.isArray(page)) throw new Error("Resposta inesperada da Hive.");
   for (const post of page) {
-    if (post.author !== author || post.parent_author || seen.has(post.permlink)) continue;
+    if (post.author !== author || !inScope(post, kind) || seen.has(post.permlink)) continue;
     seen.add(post.permlink);
     const button = document.createElement("button");
     button.className = "item";
@@ -200,7 +210,7 @@ el("action").onclick = () => run(async () => {
   el("status").textContent = "Confirme na Keychain a proteção e a leitura de teste da chave de memo.";
   const metadata = JSON.parse(current.json_metadata || "{}");
   const sealed = await sealPost(author, { title: current.title, body: current.body, metadata }, current.parent_permlink);
-  const operation = ["comment", { parent_author: "", parent_permlink: current.parent_permlink,
+  const operation = ["comment", { parent_author: current.parent_author, parent_permlink: current.parent_permlink,
     author, permlink: current.permlink, ...sealed }];
   if (new TextEncoder().encode(JSON.stringify(operation)).length > 64000) {
     throw new Error("Esta publicação cifrada excede o tamanho suportado para uma edição Hive.");
@@ -236,10 +246,10 @@ el("scan").onclick = () => run(async () => {
     library.onerror = () => reject(new Error("Não foi possível carregar a biblioteca Hive."));
     document.head.append(library);
   });
-  const links = await allPermlinks(author, rpc, count => progress("Buscando todas as publicações… " + count));
+  const links = await allPermlinks(author, rpc, count => progress("Buscando todas as publicações… " + count), kind);
   plan = await prepareBatch({author, links, rpc, getPost, locked, dhive:window.dhive,
     progress: n => progress("Preparando a prévia: " + n + " de " + links.length)});
-  el("summary").textContent = "@" + author + " · " + links.length + " publicações originais em todas as comunidades. " +
+  el("summary").textContent = "@" + author + " · " + links.length + (kind === "snaps" ? " snaps da conta. " : " publicações originais em todas as comunidades. ") +
     plan.entries.length + " para criptografar em " + plan.entries.length + " transações, uma por bloco. " +
     plan.privateLinks.length + " já privadas. " + plan.skipped.length + " fora do lote.";
   const descriptions = [

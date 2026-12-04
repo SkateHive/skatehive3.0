@@ -622,6 +622,7 @@ export const en = {
     },
   },
   composePrivacy: {
+    privateSnap: "Only me · Snap",
     visibility: "Visibility",
     public: "Public",
     startPrivate: "Start an Only me post",

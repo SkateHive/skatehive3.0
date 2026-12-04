@@ -639,6 +639,7 @@ export const es = {
     },
   },
   composePrivacy: {
+    privateSnap: "Solo yo · Snap",
     visibility: "Visibilidad",
     public: "Público",
     startPrivate: "Crear una publicación solo para mí",
