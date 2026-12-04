@@ -15,6 +15,7 @@ export const ptBR = {
     failed: "Não foi possível abrir o post. Confira a senha.",
   },
   privateReader: {
+    encryptPending: "Criptografar pendentes",
     unlockProfile: "Desbloquear perfil privado",
     lockProfile: "Bloquear perfil",
     openedCount: "Publicações abertas:",

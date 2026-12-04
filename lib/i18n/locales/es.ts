@@ -15,6 +15,7 @@ export const es = {
     failed: "No se pudo abrir la publicación. Revisa la contraseña.",
   },
   privateReader: {
+    encryptPending: "Cifrar pendientes",
     unlockProfile: "Desbloquear perfil privado",
     lockProfile: "Bloquear perfil",
     openedCount: "Publicaciones abiertas:",

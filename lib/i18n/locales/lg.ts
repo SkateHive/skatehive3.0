@@ -15,6 +15,7 @@ export const lg = {
     failed: "Ekiwandiiko tekigguse. Kebera ekigambo ekyama.",
   },
   privateReader: {
+    encryptPending: "Siba ebiwandiiko ebisigadde",
     unlockProfile: "Ggulawo pulofayiro ey’ekyama",
     lockProfile: "Siba pulofayiro",
     openedCount: "Ebiwandiiko ebigguliddwa:",

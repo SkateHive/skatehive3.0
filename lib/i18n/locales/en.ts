@@ -15,6 +15,7 @@ export const en = {
     failed: "Could not open the post. Check the password.",
   },
   privateReader: {
+    encryptPending: "Encrypt pending posts",
     unlockProfile: "Unlock private profile",
     lockProfile: "Lock profile",
     openedCount: "Posts opened:",
