@@ -1,6 +1,7 @@
 // app/page.tsx
 "use client";
 
+import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
 import { Box, Flex, Spinner } from "@chakra-ui/react";
 import SnapList from "../homepage/SnapList";
 import { useEffect, useState, useMemo, useCallback } from "react";
@@ -8,6 +9,7 @@ import { Discussion } from "@hiveio/dhive"; // Ensure this import is consistent
 import Conversation from "../homepage/Conversation";
 import SnapReplyModal from "../homepage/SnapReplyModal";
 import { getPost } from "@/lib/hive/client-functions";
+import PrivatePostReader from "./PrivatePostReader";
 import PostDetails from "@/components/blog/PostDetails";
 import { useComments } from "@/hooks/useComments";
 import InitFrameSDK from "@/hooks/init-frame-sdk";
@@ -84,6 +86,8 @@ export default function PostPage({ author, permlink }: PostPageProps) {
       </Box>
     );
   }
+
+  if (hasPrivateContent(post)) return <PrivatePostReader post={post} />;
 
   // Detect if this is a bounty post
   if (isBounty) {

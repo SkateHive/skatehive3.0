@@ -1,3 +1,5 @@
+import { LOCKED_IMAGE } from "@/lib/hive/privatePost";
+import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
 import { extractImageUrls, extractYoutubeLinks } from "./extractImageUrls";
 import { parseJsonMetadata } from "@/lib/hive/metadata-utils";
 
@@ -21,6 +23,7 @@ export function normalizeMetadataImages(jsonMetadata: unknown): string[] {
  * Does NOT fall back to the author avatar — callers decide their own fallback.
  */
 export function extractPostThumbnail(post: PostLike): string | null {
+  if (hasPrivateContent(post)) return LOCKED_IMAGE;
   const body = post.body ?? "";
   const markdownImages = extractImageUrls(body);
   if (markdownImages.length > 0) return markdownImages[0];

@@ -1,3 +1,4 @@
+import { publicPostPreview } from "@/lib/hive/privatePostPreview";
 import { cache } from "react";
 import HiveClient from "@/lib/hive/hiveclient";
 import type { Discussion } from "@hiveio/dhive";
@@ -47,7 +48,7 @@ export const getPostContent = cache(
         permlink,
       ])) as Discussion;
       if (!post || !post.author) return null;
-      return post;
+      return publicPostPreview(post);
     } catch (error) {
       console.error(
         `[getPostContent] @${cleanAuthor(author)}/${permlink}:`,

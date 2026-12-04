@@ -1,3 +1,5 @@
+import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
+import { LOCKED_IMAGE } from "@/lib/hive/privatePost";
 import PostPage from "@/components/blog/PostPage";
 import { getPostContent } from "@/lib/hive/server-content";
 import { cleanUsername } from "@/lib/utils/cleanUsername";
@@ -323,6 +325,16 @@ export async function generateMetadata({
       };
     }
     const cleanedAuthor = cleanUsername(post.author);
+    if (hasPrivateContent(post)) {
+      const url = `${DOMAIN_URL}/post/${cleanedAuthor}/${permlink}`;
+      return {
+        title: post.title,
+        description: post.body,
+        alternates: { canonical: url },
+        openGraph: { title: post.title, description: post.body, url, images: [LOCKED_IMAGE] },
+        twitter: { card: "summary_large_image", title: post.title, description: post.body, images: [LOCKED_IMAGE] },
+      };
+    }
     let title = post.title || "Skatehive Snap";
 
     // SEO enhancement: enrich titles for trick/gif posts

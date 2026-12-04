@@ -1,4 +1,14 @@
 export const lg = {
+  privateReader: {
+    title: "Ekiwandiiko eky’ekyama",
+    unlock: "Ggulawo ne Hive Keychain",
+    lock: "Siba ekiwandiiko",
+    photo: "Ekifaananyi eky’ekyama",
+    openingPhoto: "Okuggulawo ekifaananyi",
+    retryPhoto: "Ddamu okuggulawo ekifaananyi",
+    openError: "Ekiwandiiko tekigguse.",
+    encrypt: "Siba ekiwandiiko kino",
+  },
   postEmbed: {
     voteOnSkatehive: "Londa ku Skatehive",
     "comments": "Ebirowoozo",

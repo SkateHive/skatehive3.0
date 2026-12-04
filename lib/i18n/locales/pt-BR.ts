@@ -1,4 +1,14 @@
 export const ptBR = {
+  privateReader: {
+    title: "Publicação privada",
+    unlock: "Abrir com Hive Keychain",
+    lock: "Bloquear publicação",
+    photo: "Foto privada",
+    openingPhoto: "Abrindo foto",
+    retryPhoto: "Tentar abrir foto novamente",
+    openError: "Não foi possível abrir a publicação.",
+    encrypt: "Criptografar esta publicação",
+  },
   postEmbed: {
     voteOnSkatehive: "Votar no Skatehive",
     "comments": "Comentários",

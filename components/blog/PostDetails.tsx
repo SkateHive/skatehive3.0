@@ -1,3 +1,4 @@
+import { useTranslations } from "@/lib/i18n/hooks";
 import { safeCopyToClipboard } from "@/lib/utils/clipboardUtils";
 import {
   Box,
@@ -36,7 +37,7 @@ import React, {
   useEffect,
 } from "react";
 import { Discussion } from "@hiveio/dhive";
-import { FaHeart, FaRegHeart, FaShareSquare, FaEdit, FaInstagram, FaTrash } from "react-icons/fa";
+import { FaHeart, FaRegHeart, FaShareSquare, FaEdit, FaInstagram, FaTrash, FaLock } from "react-icons/fa";
 import { getPostDate } from "@/lib/utils/GetPostDate";
 import { useAioha } from "@aioha/react-ui";
 import useHiveVote from "@/hooks/useHiveVote";
@@ -152,6 +153,7 @@ export default function PostDetails({
   post,
   onOpenConversation,
 }: PostDetailsProps) {
+  const tPrivate = useTranslations("privateReader");
   const { title, author, body, created } = post;
   const safeUser = useMemo(
     () => extractSafeUser(post.json_metadata),
@@ -748,6 +750,18 @@ export default function PostDetails({
                   minW="auto"
                   h="auto"
                   p={1}
+                />
+              )}
+              {isAuthor && !post.parent_author && !softPost?.user && (
+                <IconButton
+                  as="a"
+                  href={`/private-magposts/index.html?author=${encodeURIComponent(author)}&permlink=${encodeURIComponent(post.permlink)}`}
+                  aria-label={tPrivate("encrypt")}
+                  title={tPrivate("encrypt")}
+                  icon={<FaLock />}
+                  size="sm"
+                  variant="ghost"
+                  color="primary"
                 />
               )}
               {deletion.canDeleteThisPost && (

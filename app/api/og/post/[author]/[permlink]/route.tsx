@@ -1,3 +1,4 @@
+import { publicPostPreview } from "@/lib/hive/privatePostPreview";
 import { ImageResponse } from "next/og";
 import { NextRequest } from "next/server";
 
@@ -101,7 +102,7 @@ async function getPostData(author: string, permlink: string): Promise<PostData> 
     const res = await fetch("https://api.hive.blog", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      next: { revalidate: 86400 },
+      next: { revalidate: 86400, tags: [`hive-og:${cleanAuthor}/${permlink}`.slice(0, 256)] },
       body: JSON.stringify({
         jsonrpc: "2.0",
         method: "condenser_api.get_content",
@@ -114,7 +115,7 @@ async function getPostData(author: string, permlink: string): Promise<PostData> 
 
     const data = await res.json();
     if (data.error) throw new Error(data.error.message || "API error");
-    const post = data.result;
+    const post = data.result && publicPostPreview(data.result);
 
     if (!post || !post.author) throw new Error("Post not found");
 

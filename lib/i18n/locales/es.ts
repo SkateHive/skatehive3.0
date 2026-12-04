@@ -1,4 +1,14 @@
 export const es = {
+  privateReader: {
+    title: "Publicación privada",
+    unlock: "Abrir con Hive Keychain",
+    lock: "Bloquear publicación",
+    photo: "Foto privada",
+    openingPhoto: "Abriendo foto",
+    retryPhoto: "Volver a abrir foto",
+    openError: "No se pudo abrir la publicación.",
+    encrypt: "Cifrar esta publicación",
+  },
   postEmbed: {
     voteOnSkatehive: "Votar en Skatehive",
     "comments": "Comentarios",

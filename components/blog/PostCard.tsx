@@ -1,3 +1,4 @@
+import { publicPostPreview } from "@/lib/hive/privatePostPreview";
 import dynamic from "next/dynamic";
 import {
   Box,
@@ -71,10 +72,11 @@ interface PostCardProps {
 }
 
 export default function PostCard({
-  post,
+  post: rawPost,
   listView = false,
   hideAuthorInfo = false,
 }: PostCardProps) {
+  const post = useMemo(() => publicPostPreview(rawPost), [rawPost]);
   const { title, author, body, json_metadata, created } = post;
   const postDate = getPostDate(created);
 
@@ -96,7 +98,7 @@ export default function PostCard({
     softPost?.user?.avatar_url ||
     `https://images.hive.blog/u/${author}/avatar/sm`;
   const [isDeleted, setIsDeleted] = useState(false);
-  const deletion = usePostDelete(post, {
+  const deletion = usePostDelete(rawPost, {
     softPostUserId: softPost?.user?.id,
     onDeleted: () => setIsDeleted(true),
     onRestored: () => setIsDeleted(false),
@@ -106,7 +108,7 @@ export default function PostCard({
     <PostOwnerMenuItems
       author={post.author}
       permlink={post.permlink}
-      canEdit={!deletion.requiresHiveAccount}
+      canEdit={post === rawPost && !deletion.requiresHiveAccount}
       onDelete={deletion.requestDelete}
       isDeleting={deletion.isDeleting}
     />
