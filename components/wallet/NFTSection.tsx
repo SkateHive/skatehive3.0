@@ -184,10 +184,11 @@ function NFTCard({ nft, index, formatEthValue }: { nft: any; index: number; form
 
 export default function NFTSection() {
   const { isConnected, address } = useAccount();
-  const { portfolio, isLoading, error } = usePortfolioContext();
+  const { isLoading, error } = usePortfolioContext();
   const [hideFloorless, setHideFloorless] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
   const [daoNFTs, setDaoNFTs] = useState<any[]>([]);
+  const [portfolioNFTs, setPortfolioNFTs] = useState<any[]>([]);
 
   useEffect(() => { setIsMounted(true); }, []);
 
@@ -200,9 +201,16 @@ export default function NFTSection() {
       .catch(console.error);
   }, [address]);
 
-  const filteredNFTs = useMemo(() => {
-    const portfolioNFTs = portfolio?.nfts ?? [];
+  // NFTs are left out of the main portfolio response (size and latency); the Art tab asks for them.
+  useEffect(() => {
+    if (!address) return;
+    fetch(`/api/portfolio/${address}?only=nfts`)
+      .then((r) => r.json())
+      .then((data) => setPortfolioNFTs(Array.isArray(data.nfts) ? data.nfts : []))
+      .catch(console.error);
+  }, [address]);
 
+  const filteredNFTs = useMemo(() => {
     // Merge: keep portfolio NFTs that are Gnars, plus all DAO NFTs from subgraph.
     // Deduplicate by tokenId + contract address.
     const seen = new Set<string>();
@@ -233,7 +241,7 @@ export default function NFTSection() {
     return nfts.sort((a: any, b: any) =>
       parseFloat(b.token?.estimatedValueEth || "0") - parseFloat(a.token?.estimatedValueEth || "0")
     );
-  }, [portfolio?.nfts, daoNFTs, hideFloorless]);
+  }, [portfolioNFTs, daoNFTs, hideFloorless]);
 
   const formatEthValue = (ethString: string) => {
     const value = parseFloat(ethString);
