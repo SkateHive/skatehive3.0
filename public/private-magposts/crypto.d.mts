@@ -4,3 +4,9 @@ export type PrivatePayload = { title: string; body: string; metadata: Record<str
 export function isPrivatePost(metadata: unknown): boolean;
 export function openPost(author: string, body: string, metadata: unknown): Promise<PrivatePayload>;
 export function sealPost(author: string, payload: PrivatePayload, parentPermlink: string): Promise<{title:string; body:string; json_metadata:string}>;
+export function hasPostPassword(metadata: unknown): boolean;
+export function openWithPassword(author: string, body: string, metadata: unknown, password: string): Promise<PrivatePayload>;
+export function addPostPassword(author: string, body: string, metadata: unknown, password: string): Promise<string>;
+export function sealPasswordPost(author: string, payload: PrivatePayload, parentPermlink: string, password: string): ReturnType<typeof sealPost>;
+export function canReadWithMemo(metadata: unknown, reader: string): boolean;
+export function openPostAs(reader: string, author: string, body: string, metadata: unknown): Promise<PrivatePayload>;

@@ -996,6 +996,7 @@ const ProfilePage = memo(function ProfilePage({ username }: ProfilePageProps) {
       {/* Edit Userbase Profile Modal */}
       {isUserbaseEditModalOpen && userbaseUser && (
         <EditUserbaseProfile
+          hiveAuthor={hivePostsHandle || undefined}
           isOpen={isUserbaseEditModalOpen}
           onClose={handleUserbaseEditModalClose}
           profileData={{

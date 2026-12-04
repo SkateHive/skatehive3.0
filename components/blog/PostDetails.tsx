@@ -1,3 +1,4 @@
+import { postPrivacyUrl } from "@/lib/hive/postPrivacyUrl";
 import { useTranslations } from "@/lib/i18n/hooks";
 import { safeCopyToClipboard } from "@/lib/utils/clipboardUtils";
 import {
@@ -756,7 +757,7 @@ export default function PostDetails({
               {isAuthor && !post.parent_author && !softPost?.user && (
                 <IconButton
                   as="a"
-                  href={`/private-magposts/index.html?author=${encodeURIComponent(author)}&permlink=${encodeURIComponent(post.permlink)}`}
+                  href={postPrivacyUrl(author,post.permlink)}
                   aria-label={tPrivate("encrypt")}
                   title={tPrivate("encrypt")}
                   icon={<FaLock />}

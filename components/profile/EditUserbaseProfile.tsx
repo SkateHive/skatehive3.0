@@ -21,10 +21,12 @@ import {
 import { FiCamera, FiMapPin, FiUser, FiAtSign, FiFileText, FiImage } from "react-icons/fi";
 import { useUserbaseAuth } from "@/contexts/UserbaseAuthContext";
 import { uploadToIpfs } from "@/lib/markdown/composeUtils";
+import AdvancedPostPrivacy from "./AdvancedPostPrivacy";
 import SkateModal from "@/components/shared/SkateModal";
 import { useTranslations } from "@/lib/i18n/hooks";
 
 interface EditUserbaseProfileProps {
+  hiveAuthor?: string;
   isOpen: boolean;
   onClose: () => void;
   profileData: {
@@ -42,6 +44,7 @@ export default function EditUserbaseProfile({
   isOpen,
   onClose,
   profileData,
+  hiveAuthor,
   onProfileUpdate,
 }: EditUserbaseProfileProps) {
   const { refresh } = useUserbaseAuth();
@@ -454,6 +457,7 @@ export default function EditUserbaseProfile({
             }}
           />
         </FormControl>
+        {hiveAuthor && <AdvancedPostPrivacy author={hiveAuthor} />}
       </VStack>
     </SkateModal>
   );

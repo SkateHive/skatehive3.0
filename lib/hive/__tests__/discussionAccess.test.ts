@@ -11,3 +11,10 @@ test("direct nested reply links inherit a private root and fail closed when it i
   assert.equal(await checkDiscussionRoot(root, async () => {throw Error("unexpected request");}), root);
   await assert.rejects(checkDiscussionRoot(reply, async () => ({...root, author:"someone"})));
 });
+
+test("a nested reply inherits a private snap under a public daily container", async () => {
+  const reply = {author:"reader",permlink:"nested",parent_author:"writer",parent_permlink:"snap",depth:2,
+    root_author:"peak.snaps",root_permlink:"snap-container-123"} as unknown as Discussion;
+  const snap = {author:"writer",permlink:"snap",parent_author:"peak.snaps",parent_permlink:"snap-container-123",json_metadata:'{"encrypted":true}'} as Discussion;
+  assert.equal(await checkDiscussionRoot(reply, async () => snap), snap);
+});
