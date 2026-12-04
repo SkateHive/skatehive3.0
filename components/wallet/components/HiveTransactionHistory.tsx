@@ -45,7 +45,7 @@ const replacePixbee = (s: string) => (s?.toLowerCase() === "pixbee" ? "skatebank
 type DirectionFilter = "all" | "in" | "out" | "acc";
 
 export default function HiveTransactionHistory({ searchAccount }: { searchAccount: string }) {
-  const { user, aioha } = useAioha();
+  const { aioha } = useAioha();
   const toast = useToast();
 
   const [transactions, setTransactions] = useState<Transaction[]>([]);
@@ -73,17 +73,22 @@ export default function HiveTransactionHistory({ searchAccount }: { searchAccoun
     [aioha, toast]
   );
 
+  // The 1000-op history is large, so fetch it only once the list is opened.
+  // searchAccount, not the Aioha user, so email logins with a linked Hive
+  // account see their history too.
+  const [fetchedFor, setFetchedFor] = useState<string | null>(null);
   useEffect(() => {
-    if (!user) { setLoading(false); return; }
+    if (!open || !searchAccount || fetchedFor === searchAccount) return;
+    setFetchedFor(searchAccount);
     setLoading(true);
-    getTransactionHistory(user, searchAccount)
+    getTransactionHistory(searchAccount, searchAccount)
       .then(({ transactions: txs }) => {
         setTransactions(txs);
         setVisibleCount(BATCH_SIZE);
       })
       .catch(() => setTransactions([]))
       .finally(() => setLoading(false));
-  }, [user, searchAccount]);
+  }, [open, searchAccount, fetchedFor]);
 
   // Client-side filter — all txs already in memory, no extra API calls
   const filtered = useMemo(() => {
@@ -92,8 +97,8 @@ export default function HiveTransactionHistory({ searchAccount }: { searchAccoun
       const isAccOp = tx.type === "account_create" || tx.type === "create_claimed_account";
       if (direction === "acc") return isAccOp;
       if (isAccOp) return direction === "all"; // ACC ops only visible in "all" or "acc"
-      if (direction === "in" && tx.to !== user) return false;
-      if (direction === "out" && tx.from !== user) return false;
+      if (direction === "in" && tx.to !== searchAccount) return false;
+      if (direction === "out" && tx.from !== searchAccount) return false;
       if (!q) return true;
       return (
         tx.from.toLowerCase().includes(q) ||
@@ -102,7 +107,7 @@ export default function HiveTransactionHistory({ searchAccount }: { searchAccoun
         tx.amount.toLowerCase().includes(q)
       );
     });
-  }, [transactions, search, direction, user]);
+  }, [transactions, search, direction, searchAccount]);
 
   // Reset pagination whenever filter changes
   useEffect(() => { setVisibleCount(BATCH_SIZE); }, [search, direction]);
@@ -222,7 +227,7 @@ export default function HiveTransactionHistory({ searchAccount }: { searchAccoun
         ) : (
           <>
             {visible.map((tx, idx) => {
-              const isIncoming = tx.to === user;
+              const isIncoming = tx.to === searchAccount;
               const [amt, currency] = tx.amount.split(" ");
               const rawMemo = tx.memo ?? "";
               const isEncrypted = rawMemo.startsWith("#");

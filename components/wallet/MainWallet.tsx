@@ -1,5 +1,6 @@
 "use client";
 import { useState, useEffect, useCallback, useMemo } from "react";
+import dynamic from "next/dynamic";
 import { useFarcasterSession } from "../../hooks/useFarcasterSession";
 import useHiveAccount from "@/hooks/useHiveAccount";
 import useMarketPrices from "@/hooks/useMarketPrices";
@@ -30,13 +31,12 @@ import { useAioha } from "@aioha/react-ui";
 import HiveLoginModal from "@/components/layout/HiveLoginModal";
 import { convertVestToHive } from "@/lib/hive/client-functions";
 import { extractNumber } from "@/lib/utils/extractNumber";
+import { localCacheGet, localCacheSet } from "@/lib/utils/localCache";
 import { Asset } from "@hiveio/dhive";
 import HivePowerSection from "./HivePowerSection";
 import SkateBankSection from "./SkateBankSection";
 import SavingsJarsSection from "./SavingsJarsSection";
 import NFTSection from "./NFTSection";
-import EarnSection from "./EarnSection";
-import { SavingsYieldChart } from "./YieldChart";
 import { useHbdSavingsRate } from "@/hooks/wallet/useHbdSavingsRate";
 import { estimateSavingsInterest, type SavingsAccountFields } from "@/lib/hive/savingsInterest";
 
@@ -52,6 +52,16 @@ import UnifiedWalletTable from "./UnifiedWalletTable";
 import UnifiedSwapSection from "./UnifiedSwapSection";
 import WalletErrorBoundary from "./WalletErrorBoundary";
 
+// recharts lives only in these two, and neither is on the initial tab.
+const EarnSection = dynamic(() => import("./EarnSection"));
+const SavingsYieldChart = dynamic(() =>
+  import("./YieldChart").then((m) => m.SavingsYieldChart)
+);
+
+// HP per VEST barely moves in a day, so a cached ratio shows Hive Power with
+// the saved account while get_dynamic_global_properties is still in flight.
+const HP_PER_VEST_KEY = "hive_hp_per_vest";
+const HP_PER_VEST_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 type ChainFilter = "all" | "hive" | "evm" | "farcaster";
 
@@ -114,21 +124,16 @@ export default function MainWallet({ username }: MainWalletProps) {
   }
 
   useEffect(() => {
-    const fetchHivePower = async () => {
-      if (hiveAccount?.vesting_shares) {
-        try {
-          const power = (
-            await convertVestToHive(
-              Number(extractNumber(String(hiveAccount.vesting_shares))),
-            )
-          ).toFixed(3);
-          setHivePower(power.toString());
-        } catch (err) {
-          console.error("Failed to convert vesting shares", err);
-        }
-      }
-    };
-    fetchHivePower();
+    if (!hiveAccount?.vesting_shares) return;
+    const vests = Number(extractNumber(String(hiveAccount.vesting_shares)));
+    const cachedRatio = localCacheGet<number>(HP_PER_VEST_KEY, HP_PER_VEST_MAX_AGE_MS);
+    if (cachedRatio) setHivePower((vests * cachedRatio).toFixed(3));
+    convertVestToHive(vests)
+      .then((power) => {
+        setHivePower(power.toFixed(3));
+        if (vests > 0) localCacheSet(HP_PER_VEST_KEY, power / vests);
+      })
+      .catch((err) => console.error("Failed to convert vesting shares", err));
   }, [hiveAccount?.vesting_shares]);
 
   const handleConnectHive = useCallback(() => {
@@ -216,7 +221,10 @@ export default function MainWallet({ username }: MainWalletProps) {
   const hasEVM = isMounted && (isConnected || isFarcasterConnected || hasLinkedFarcaster);
   const hasFarcaster = isMounted && (isFarcasterConnected || hasLinkedFarcaster);
 
-  if ((isLoading && user) || !isMounted) {
+  // Wait for Hive only when nothing is saved for this user; a cached account
+  // renders at once and useHiveAccount refreshes it in the background.
+  const hasAccountForUser = !!user && hiveAccount?.name === user;
+  if ((isLoading && user && !hasAccountForUser) || !isMounted) {
     return (
       <Box
         display="flex"
@@ -314,7 +322,7 @@ export default function MainWallet({ username }: MainWalletProps) {
               height="100%"
               minW={0}
             >
-              <Tabs variant="unstyled" size="md" flex={1}>
+              <Tabs variant="unstyled" size="md" flex={1} isLazy lazyBehavior="keepMounted">
                 <TabList
                   mb={4}
                   bg="background"
