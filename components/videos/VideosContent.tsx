@@ -29,6 +29,7 @@ import {
 import { Discussion } from "@hiveio/dhive";
 import HiveClient from "@/lib/hive/hiveclient";
 import { extractImageUrls } from "@/lib/utils/extractImageUrls";
+import { hiveThumbnail, pickCover } from "@/lib/utils/hiveThumbnail";
 import { parsePayout, filterAutoComments } from "@/lib/utils/postUtils";
 import { getPostDate } from "@/lib/utils/GetPostDate";
 import NextLink from "next/link";
@@ -182,7 +183,7 @@ function computePostMeta(post: Discussion): PostMeta {
   const images = extractImageUrls(post.body);
   return {
     platform,
-    thumbnail: ytThumb || images[0] || "/ogimage.png",
+    thumbnail: hiveThumbnail(ytThumb || pickCover(images) || "/ogimage.png"),
     cleanAuthor: post.author.startsWith("@")
       ? post.author.slice(1)
       : post.author,
@@ -265,6 +266,7 @@ const PlaylistItem = React.memo(function PlaylistItem({
         <Image
           src={meta.thumbnail}
           alt=""
+          loading="lazy"
           w="100%"
           h="100%"
           objectFit="cover"
@@ -603,10 +605,17 @@ export default function VideosContent() {
         attempt < MAX_ATTEMPTS && collected.length < POSTS_PER_PAGE;
         attempt++
       ) {
+        // The calls chain on the cursor, so they cannot run in parallel. Ask
+        // only for what the missing videos need instead (about half the
+        // posts carry a video): the last 3 videos no longer pull 20 posts.
+        const limit = Math.min(
+          BATCH_SIZE,
+          (POSTS_PER_PAGE - collected.length) * 3 + (cursorAuthor ? 1 : 0),
+        );
         const result = await HiveClient.call("bridge", "get_ranked_posts", {
           sort: "created",
           tag: "hive-173115",
-          limit: BATCH_SIZE,
+          limit,
           start_author: cursorAuthor,
           start_permlink: cursorPermlink,
         });
@@ -628,7 +637,7 @@ export default function VideosContent() {
         const last = result[result.length - 1];
         cursorAuthor = last.author;
         cursorPermlink = last.permlink;
-        if (result.length < BATCH_SIZE) {
+        if (result.length < limit) {
           setHasMore(false);
           break;
         }
