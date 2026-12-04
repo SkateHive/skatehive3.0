@@ -512,6 +512,7 @@ export const lg = {
     },
   },
   wallet: {
+    updating: 'Updating…',
     sendHive: 'Tumira HIVE',
     sendHBD: 'Tumira HBD',
     powerUp: 'Power Up HIVE',
