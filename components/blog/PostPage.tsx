@@ -25,56 +25,21 @@ export default function PostPage({ author, permlink }: PostPageProps) {
   // Add InitFrameSDK at the top so it runs on mount
   InitFrameSDK();
 
-  const [isLoading, setIsLoading] = useState(false);
+  return <LoadedPost key={JSON.stringify([author, permlink])} author={author} permlink={permlink} />;
+}
+
+function LoadedPost({ author, permlink }: PostPageProps) {
   const [post, setPost] = useState<Discussion | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [conversation, setConversation] = useState<Discussion | undefined>();
-  const [reply, setReply] = useState<Discussion>();
-  const [isOpen, setIsOpen] = useState(false);
-  const [newComment, setNewComment] = useState<Discussion | null>(null); // Define the state
-
-  const data = useComments(author, permlink, true);
-  const commentsData = useMemo(
-    () => ({
-      ...data,
-      loadNextPage: () => {},
-      hasMore: false,
-    }),
-    [data]
-  );
-
+  const [error, setError] = useState("");
   useEffect(() => {
-    async function loadPost() {
-      setIsLoading(true);
-      try {
-        const post = await getPost(author, permlink);
-        setPost(post);
-      } catch (err) {
-        setError("Failed to load post");
-      } finally {
-        setIsLoading(false);
-      }
-    }
-
-    loadPost();
+    let active = true;
+    getPost(author, permlink).then(value => { if (active) setPost(value); })
+      .catch(() => { if (active) setError("Failed to load post"); });
+    return () => { active = false; };
   }, [author, permlink]);
 
-  const onOpen = useCallback(() => setIsOpen(true), []);
-  const onClose = useCallback(() => setIsOpen(false), []);
-
-  const handleNewComment = useCallback(
-    (newComment: Partial<Discussion> | CharacterData) => {
-      setNewComment(newComment as Discussion); // Type assertion
-    },
-    []
-  );
-
-  // Memoize bounty detection
-  const isBounty = useMemo(() => {
-    return post?.body && post.body.includes("Trick/Challenge:");
-  }, [post?.body]);
-
-  if (isLoading || !post || !author || !permlink) {
+  if (error) return <Box role="alert">{error}</Box>;
+  if (!post || !author || !permlink) {
     return (
       <Box
         display="flex"
@@ -90,13 +55,43 @@ export default function PostPage({ author, permlink }: PostPageProps) {
   if (hasPrivateContent(post)) return <PrivatePostReader post={post} />;
 
   // Detect if this is a bounty post
-  if (isBounty) {
+  if (post.body?.includes("Trick/Challenge:")) {
     return (
       <ContentErrorWatcher>
         <BountyDetail post={post} />
       </ContentErrorWatcher>
     );
   }
+
+  return <PublicPost post={post} />;
+}
+
+function PublicPost({ post }: { post: Discussion }) {
+  const { author, permlink } = post;
+  const [conversation, setConversation] = useState<Discussion | undefined>();
+  const [reply, setReply] = useState<Discussion>();
+  const [isOpen, setIsOpen] = useState(false);
+  const [newComment, setNewComment] = useState<Discussion | null>(null); // Define the state
+
+  const data = useComments(author, permlink, true);
+  const commentsData = useMemo(
+    () => ({
+      ...data,
+      loadNextPage: () => {},
+      hasMore: false,
+    }),
+    [data]
+  );
+
+  const onOpen = useCallback(() => setIsOpen(true), []);
+  const onClose = useCallback(() => setIsOpen(false), []);
+
+  const handleNewComment = useCallback(
+    (newComment: Partial<Discussion> | CharacterData) => {
+      setNewComment(newComment as Discussion); // Type assertion
+    },
+    []
+  );
 
   return (
     <ContentErrorWatcher>

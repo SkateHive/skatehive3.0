@@ -1,5 +1,7 @@
 "use client";
 
+import PostPage from "../blog/PostPage";
+import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
 import React, { useState, useEffect, useMemo, useCallback } from "react";
 import { safeCopyToClipboard } from "@/lib/utils/clipboardUtils";
 import {
@@ -58,7 +60,7 @@ interface SnapModalProps {
   onSnapChange: (snapIndex: number) => void;
 }
 
-const SnapModal = ({
+const PublicSnapModal = ({
   snap,
   snaps,
   currentSnapIndex,
@@ -752,5 +754,19 @@ const SnapModal = ({
   );
 };
 
-export default SnapModal;
+export default function SnapModal(props: SnapModalProps) {
+  const current = props.snaps[props.currentSnapIndex] ?? props.snap;
+  if (hasPrivateContent(current)) {
+    return (
+      <Modal isOpen={props.isOpen} onClose={props.onClose} size="xl">
+        <ModalOverlay />
+        <ModalContent>
+          <ModalCloseButton />
+          <ModalBody>{props.isOpen && <PostPage author={current.author} permlink={current.permlink} />}</ModalBody>
+        </ModalContent>
+      </Modal>
+    );
+  }
+  return <PublicSnapModal {...props} />;
+}
 export type { SnapWithMedia };

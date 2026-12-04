@@ -1,5 +1,11 @@
 export const lg = {
   privateReader: {
+    comments: "Ebirowoozo",
+    noComments: "Tewannaba birowoozo.",
+    showReplies: "Laga ebyʼokuddamu",
+    hideReplies: "Kweka ebyʼokuddamu",
+    commentsError: "Ebirowoozo tebifunye.",
+    retry: "Ddamu ogezeeko",
     title: "Ekiwandiiko eky’ekyama",
     unlock: "Ggulawo ne Hive Keychain",
     lock: "Siba ekiwandiiko",

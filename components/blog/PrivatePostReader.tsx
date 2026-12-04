@@ -10,6 +10,8 @@ import useEffectiveHiveUser from "@/hooks/useEffectiveHiveUser";
 import { LOCKED_IMAGE, openPost } from "@/lib/hive/privatePost";
 import { decryptPostImage, readPrivatePostImages, type PrivatePostImage } from "@/lib/hive/privatePostImages";
 
+import PrivateDiscussion from "./PrivateDiscussion";
+
 function PrivateImage({ image, index }: { image: PrivatePostImage; index: number }) {
   const t = useTranslations("privateReader");
   const [src, setSrc] = useState("");
@@ -65,6 +67,7 @@ function Reader({ post, canOpen }: { post: Discussion; canOpen: boolean }) {
             <PrivateImage key={image.cid + i} image={image} index={i} />
           )}
           <Button alignSelf="start" onClick={() => setPlain(null)}>{t("lock")}</Button>
+          <PrivateDiscussion author={post.author} permlink={post.permlink} />
         </>
       ) : (
         <>
