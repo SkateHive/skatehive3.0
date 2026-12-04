@@ -1,3 +1,4 @@
+import { postPrivacyUrl } from "@/lib/hive/postPrivacyUrl";
 import { usePrivateProfile } from "@/contexts/PrivateProfileSession";
 import UnlockedPreview from "@/components/profile/UnlockedPreview";
 import PrivateCover from "@/components/shared/PrivateCover";
@@ -142,6 +143,7 @@ function PublicSnap({
   isCommentRow = false,
 }: SnapProps) {
   const { user: walletUser, aioha } = useAioha();
+  const privacy = useTranslations("postPrivacy");
   const { handle: effectiveUser } = useEffectiveHiveUser();
   const isModerator = useIsAdmin();
   // Moderator-only preview dialog for the Instagram force-post action.
@@ -577,6 +579,9 @@ function PublicSnap({
                       <SlPencil style={{ marginRight: "8px" }} />
                       Edit
                     </MenuItem>
+                  )}
+                  {effectiveUser === discussion.author && !safeUser && !softPost?.user && discussion.parent_author === "peak.snaps" && discussion.parent_permlink?.startsWith("snap-container-") && (
+                    <MenuItem as="a" href={postPrivacyUrl(discussion.author,discussion.permlink)}>{privacy("encrypt")}</MenuItem>
                   )}
                   {deletion.canDeleteThisPost && (
                     <MenuItem

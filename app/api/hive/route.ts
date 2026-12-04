@@ -6,13 +6,8 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
+import { HIVE_NODES } from "@/lib/hive/nodes";
 
-const HIVE_NODES = [
-  "https://api.hive.blog",
-  "https://api.deathwing.me",
-  "https://rpc.ecency.com",
-  "https://hive-api.arcange.eu",
-];
 
 const FETCH_TIMEOUT = 8_000; // 8s per node
 

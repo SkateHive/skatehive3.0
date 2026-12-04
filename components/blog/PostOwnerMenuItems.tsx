@@ -1,3 +1,5 @@
+import { useTranslations } from "@/lib/i18n/hooks";
+import { postPrivacyUrl } from "@/lib/hive/postPrivacyUrl";
 import NextLink from "next/link";
 import { MenuItem } from "@chakra-ui/react";
 import { DeleteIcon } from "@chakra-ui/icons";
@@ -7,6 +9,8 @@ interface PostOwnerMenuItemsProps {
   author: string;
   permlink: string;
   canEdit: boolean;
+  canMigrate: boolean;
+  locked: boolean;
   onDelete: () => void;
   isDeleting: boolean;
 }
@@ -16,10 +20,11 @@ interface PostOwnerMenuItemsProps {
 export default function PostOwnerMenuItems({
   author,
   permlink,
-  canEdit,
+  canEdit, canMigrate, locked,
   onDelete,
   isDeleting,
 }: PostOwnerMenuItemsProps) {
+  const privacy = useTranslations("postPrivacy");
   return (
     <>
       {canEdit && (
@@ -33,9 +38,9 @@ export default function PostOwnerMenuItems({
           Edit
         </MenuItem>
       )}
-      {canEdit && (
-        <MenuItem as="a" href={`/private-magposts/index.html?author=${encodeURIComponent(author)}&permlink=${encodeURIComponent(permlink)}`}>
-          Make private
+      {canMigrate && (
+        <MenuItem as="a" href={postPrivacyUrl(author,permlink)}>
+          {privacy(locked ? "change" : "encrypt")}
         </MenuItem>
       )}
       <MenuItem

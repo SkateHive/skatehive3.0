@@ -1831,6 +1831,11 @@ const SnapComposer = React.memo(function SnapComposer({
 
   return (
     <Box position="relative">
+      {isMainFeedSnap && pa === HIVE_CONFIG.THREADS.AUTHOR && (
+        <Button as={NextLink} href="/compose/private/snap" size="sm" variant="link">
+          {t("composePrivacy.privateSnap")}
+        </Button>
+      )}
       {/* Matrix Overlay during media processing */}
       {isUploadingMedia && (
         <Box

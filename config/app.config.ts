@@ -9,6 +9,7 @@
  */
 
 import { Address } from 'viem';
+import { HIVE_NODES } from "@/lib/hive/nodes";
 
 // ============================================================================
 // HIVE BLOCKCHAIN CONFIGURATION
@@ -273,11 +274,7 @@ export const SPONSORSHIP_CONFIG = {
     if (envNodes) {
       return envNodes.split(',').map(n => n.trim());
     }
-    return [
-      'https://api.hive.blog',
-      'https://api.deathwing.me',
-      'https://rpc.ecency.com',
-    ];
+    return [...HIVE_NODES];
   },
 } as const;
 

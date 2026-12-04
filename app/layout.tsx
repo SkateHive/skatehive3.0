@@ -185,7 +185,6 @@ export default function RootLayout({
         <link rel="preconnect" href={`https://${APP_CONFIG.IPFS_GATEWAY}`} />
         <link rel="preconnect" href="https://images.hive.blog" />
         <link rel="dns-prefetch" href="https://api.hive.blog" />
-        <link rel="dns-prefetch" href="https://rpc.ecency.com" />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         {/* Custom fonts loaded on-demand via @font-face in CSS */}

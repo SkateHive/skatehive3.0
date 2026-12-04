@@ -1,3 +1,4 @@
+import AdvancedPostPrivacy from "./AdvancedPostPrivacy";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   Modal,
@@ -1012,6 +1013,7 @@ const EditProfile: React.FC<EditProfileProps> = React.memo(
                     placeholder="Enter your SVS profile information"
                   />
                 </FormControl>
+                {user === username && <AdvancedPostPrivacy author={username} />}
               </VStack>
             </ModalBody>
             <ModalFooter></ModalFooter>
