@@ -1,5 +1,9 @@
 export const ptBR = {
   privateReader: {
+    unlockProfile: "Desbloquear perfil privado",
+    lockProfile: "Bloquear perfil",
+    openedCount: "Publicações abertas:",
+
     comments: "Comentários",
     noComments: "Ainda não há comentários.",
     showReplies: "Mostrar respostas",

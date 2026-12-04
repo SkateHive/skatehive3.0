@@ -1,3 +1,5 @@
+import { usePrivateProfile } from "@/contexts/PrivateProfileSession";
+import UnlockedPreview from "@/components/profile/UnlockedPreview";
 import PrivateCover from "@/components/shared/PrivateCover";
 import { hasPrivateContent, publicPostPreview } from "@/lib/hive/privatePostPreview";
 import dynamic from "next/dynamic";
@@ -77,6 +79,7 @@ export default function PostCard({
   listView = false,
   hideAuthorInfo = false,
 }: PostCardProps) {
+  const opened = usePrivateProfile()?.read(rawPost);
   const isLocked = hasPrivateContent(rawPost);
   const post = useMemo(() => publicPostPreview(rawPost), [rawPost]);
   const { title, author, body, json_metadata, created } = post;
@@ -437,6 +440,8 @@ export default function PostCard({
   if (isDeleted) {
     return null;
   }
+
+  if (opened) return <UnlockedPreview author={rawPost.author} permlink={rawPost.permlink} plain={opened} />;
 
   if (listView) {
     return (

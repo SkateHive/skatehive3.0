@@ -3,7 +3,8 @@
 
 import { checkDiscussionRoot } from "@/lib/hive/discussionAccess";
 import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
-import { Box, Flex, Spinner } from "@chakra-ui/react";
+import PostLayout from "./PostLayout";
+import { Box, Spinner } from "@chakra-ui/react";
 import SnapList from "../homepage/SnapList";
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { Discussion } from "@hiveio/dhive"; // Ensure this import is consistent
@@ -96,34 +97,8 @@ function PublicPost({ post }: { post: Discussion }) {
 
   return (
     <ContentErrorWatcher>
-      <Box className="post-page" bg="background" color="text" minH="100vh">
-        <Flex
-          direction={{ base: "column", md: "row" }}
-          h={{ base: "auto", md: "100vh" }}
-          gap={4}
-        >
-          <Box
-            flex={1}
-            h={{ base: "auto", md: "100vh" }}
-            overflowY="auto"
-            sx={{
-              "&::-webkit-scrollbar": { display: "none" },
-              scrollbarWidth: "none",
-            }}
-          >
-            <PostDetails post={post} onOpenConversation={onOpen} />
-          </Box>
-          <Box
-            id="comments"
-            width={{ base: "100%", md: "35%" }}
-            h={{ base: "auto", md: "100vh" }}
-            overflowY="auto"
-            sx={{
-              "&::-webkit-scrollbar": { display: "none" },
-              scrollbarWidth: "none",
-            }}
-          >
-            {!conversation ? (
+      <PostLayout article={<PostDetails post={post} onOpenConversation={onOpen} />} comments={
+            !conversation ? (
               <>
                 <SnapList
                   author={author}
@@ -145,9 +120,8 @@ function PublicPost({ post }: { post: Discussion }) {
                 onOpen={onOpen}
                 setReply={setReply}
               />
-            )}
-          </Box>
-        </Flex>
+            )
+      } />
         {isOpen && (
           <SnapReplyModal
             isOpen={isOpen}
@@ -156,7 +130,6 @@ function PublicPost({ post }: { post: Discussion }) {
             onNewReply={handleNewComment}
           />
         )}
-      </Box>
     </ContentErrorWatcher>
   );
 }

@@ -1,5 +1,9 @@
 export const es = {
   privateReader: {
+    unlockProfile: "Desbloquear perfil privado",
+    lockProfile: "Bloquear perfil",
+    openedCount: "Publicaciones abiertas:",
+
     comments: "Comentarios",
     noComments: "Todavía no hay comentarios.",
     showReplies: "Mostrar respuestas",
