@@ -113,6 +113,8 @@ export default function PostCard({
     <PostOwnerMenuItems
       author={post.author}
       permlink={post.permlink}
+      locked={isLocked}
+      canMigrate={!deletion.requiresHiveAccount && !softPost?.user && !rawPost.parent_author}
       canEdit={post === rawPost && !deletion.requiresHiveAccount}
       onDelete={deletion.requestDelete}
       isDeleting={deletion.isDeleting}

@@ -1,3 +1,5 @@
+import { useTranslations } from "@/lib/i18n/hooks";
+import { postPrivacyUrl } from "@/lib/hive/postPrivacyUrl";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import {
   Modal,
@@ -88,6 +90,7 @@ const EditProfile: React.FC<EditProfileProps> = React.memo(
     const address = account?.address;
     const isConnected = account?.isConnected || false;
 
+    const privacy = useTranslations("postPrivacy");
     const { user: aiohaUser } = useAioha();
     const { hiveIdentity } = useLinkedIdentities();
     // Effective Hive user: Keychain/Aioha session, else the Hive identity linked
@@ -1012,6 +1015,13 @@ const EditProfile: React.FC<EditProfileProps> = React.memo(
                     placeholder="Enter your SVS profile information"
                   />
                 </FormControl>
+                {user === username && <Box as="details" w="full">
+                  <summary>{privacy("advanced")}</summary>
+                  <Text my={2}>{privacy("heading")}</Text>
+                  <Flex gap={2} flexWrap="wrap">{(["memo","password","followers"] as const).map(mode =>
+                    <Button as="a" key={mode} size="sm" href={postPrivacyUrl(username, undefined, mode)}>{privacy(mode)}</Button>
+                  )}</Flex>
+                </Box>}
               </VStack>
             </ModalBody>
             <ModalFooter></ModalFooter>

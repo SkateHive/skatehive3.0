@@ -91,6 +91,16 @@ export async function addPostPassword(author, body, metadata, password, unwrap =
   return JSON.stringify({...meta, encrypted:{...meta.encrypted, password:box}});
 }
 
+export function canReadWithMemo(metadata, reader) {
+  try { return typeof metadataObject(metadata)?.encrypted?.keys?.[reader] === "string"; }
+  catch { return false; }
+}
+
+export async function openPostAs(reader, author, body, metadata) {
+  const envelope = metadataObject(metadata)?.encrypted;
+  return decryptPayload(author, body, envelope, await ownerKey(reader, envelope, walletUnwrap));
+}
+
 export async function openPost(author, body, metadata, unwrap = walletUnwrap) {
   const envelope = metadataObject(metadata)?.encrypted;
   return decryptPayload(author, body, envelope, await ownerKey(author, envelope, unwrap));
@@ -119,7 +129,7 @@ async function decryptPayload(author, body, envelope, raw) {
   return JSON.parse(decoder.decode(data));
 }
 
-export async function sealPost(author, payload, parentPermlink, wrap = walletWrap, unwrap = walletUnwrap, password) {
+export async function sealPost(author, payload, parentPermlink, wrap = walletWrap, unwrap = walletUnwrap, password, wrapFollowers) {
   const rawKey = crypto.getRandomValues(new Uint8Array(32));
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const key = await crypto.subtle.importKey("raw", rawKey, "AES-GCM", false, ["encrypt"]);
@@ -138,9 +148,10 @@ export async function sealPost(author, payload, parentPermlink, wrap = walletWra
   }
   const body = PREFIX + base64(new Uint8Array(ciphertext));
   const sharing = password === undefined ? {} : {password: await protectKey(password, rawKey, author, base64(iv))};
+  const followers = wrapFollowers ? await wrapFollowers("#" + base64(rawKey)) : {};
   const json_metadata = JSON.stringify({
     app: "skatehive/private-v1", tags: /^[a-z0-9-]+$/.test(parentPermlink) ? [parentPermlink] : [],
-    image: [publishedImage], thumbnail: [publishedImage], encrypted: { ...sharing, v: 1, alg: "aes-256-gcm", iv: base64(iv), ...(compress && { compression: "gzip" }), keys: { [author]: wrapped } }
+    image: [publishedImage], thumbnail: [publishedImage], encrypted: { ...sharing, v: 1, alg: "aes-256-gcm", iv: base64(iv), ...(compress && { compression: "gzip" }), keys: { ...followers, [author]: wrapped } }
   });
   // Verify the serialized edit with the matching memo decoder before broadcast.
   if (JSON.stringify(await openPost(author, body, json_metadata, unwrap)) !== plaintext) {
