@@ -2,14 +2,15 @@
 
 import PrivateImage from "./PrivateImage";
 import PrivateCover from "@/components/shared/PrivateCover";
-import { Box, Button, Stack, Text } from "@chakra-ui/react";
+import { Box, Button, FormControl, FormLabel, Input, Stack, Text } from "@chakra-ui/react";
 import type { Discussion } from "@hiveio/dhive";
 import { useMemo, useState } from "react";
 import { privatePostHtml } from "@/lib/markdown/privatePostHtml";
 import { useTranslations } from "@/lib/i18n/hooks";
 
 import useEffectiveHiveUser from "@/hooks/useEffectiveHiveUser";
-import { openPost } from "@/lib/hive/privatePost";
+import AddPostPassword from "./AddPostPassword";
+import { hasPostPassword, openWithPassword, openPost } from "@/lib/hive/privatePost";
 import { readPrivatePostImages } from "@/lib/hive/privatePostImages";
 
 import PostLayout from "./PostLayout";
@@ -22,6 +23,9 @@ type PlainPost = Awaited<ReturnType<typeof openPost>>;
 
 function Reader({ post, canOpen }: { post: Discussion; canOpen: boolean }) {
   const t = useTranslations("privateReader");
+  const share = useTranslations("passwordAccess");
+  const [password, setPassword] = useState("");
+  const [metadata, setMetadata] = useState(post.json_metadata);
   const session = usePrivateProfile();
   const [local, setPlain] = useState<PlainPost | null>(null);
   const shared = session?.read(post);
@@ -34,13 +38,14 @@ function Reader({ post, canOpen }: { post: Discussion; canOpen: boolean }) {
     [plain],
   );
 
-  async function unlock() {
+  async function unlock(byPassword = false) {
     setBusy(true);
     setError("");
     try {
-      setPlain(await openPost(post.author, post.body, post.json_metadata));
+      setPlain(byPassword ? await openWithPassword(post.author, post.body, metadata, password) : await openPost(post.author, post.body, metadata));
+      setPassword("");
     } catch (err) {
-      setError(err instanceof Error ? err.message : t("openError"));
+      setError(byPassword ? share("failed") : err instanceof Error ? err.message : t("openError"));
     } finally {
       setBusy(false);
     }
@@ -57,6 +62,7 @@ function Reader({ post, canOpen }: { post: Discussion; canOpen: boolean }) {
           {readPrivatePostImages(plain.metadata).map((image, i) => (
             <PrivateImage key={image.cid + i} image={image} index={i} />
           ))}
+          {!hasPostPassword(metadata) && <AddPostPassword post={post} onSaved={setMetadata} />}
           <Button
             alignSelf="start"
             onClick={() => {
@@ -70,8 +76,15 @@ function Reader({ post, canOpen }: { post: Discussion; canOpen: boolean }) {
       ) : (
         <>
           <PrivateCover />
+          {hasPostPassword(metadata) && <form onSubmit={event => { event.preventDefault(); if (!busy && password) void unlock(true); }}>
+            <FormControl isRequired isDisabled={busy}>
+              <FormLabel>{share("label")}</FormLabel>
+              <Input type="password" value={password} autoComplete="off" onChange={e => setPassword(e.target.value)} />
+            </FormControl>
+            <Button type="submit" isLoading={busy} isDisabled={!password}>{share("open")}</Button>
+          </form>}
           {canOpen && (
-            <Button alignSelf="start" isLoading={busy} onClick={unlock}>
+            <Button alignSelf="start" isLoading={busy} onClick={() => unlock()}>
               {t("unlock")}
             </Button>
           )}

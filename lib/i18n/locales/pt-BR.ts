@@ -1,4 +1,19 @@
 export const ptBR = {
+  passwordAccess: {
+    mode: "Com senha",
+    label: "Senha de compartilhamento",
+    hint: "Use pelo menos 16 caracteres ou gere uma senha aleatória. Guarde a senha e compartilhe separadamente do link. Quem tiver os dois poderá ler esta versão mesmo no futuro.",
+    show: "Mostrar",
+    hide: "Ocultar",
+    generate: "Gerar senha",
+    publish: "Publicar com senha",
+    add: "Adicionar acesso com senha",
+    save: "Ativar acesso com senha",
+    open: "Abrir com senha",
+    cancel: "Cancelar",
+    changed: "O post ou a conta mudou. Recarregue antes de tentar novamente.",
+    failed: "Não foi possível abrir o post. Confira a senha.",
+  },
   privateReader: {
     unlockProfile: "Desbloquear perfil privado",
     lockProfile: "Bloquear perfil",
@@ -643,9 +658,10 @@ export const ptBR = {
     },
   },
   composePrivacy: {
+    privateSnap: "Snap privado",
     visibility: "Visibilidade",
     public: "Público",
-    startPrivate: "Criar um post só para mim",
+    startPrivate: "Criar post privado · só eu ou com senha",
     advanced: "Opções avançadas",
     removeMetadata: "Remover metadados das próximas fotos",
     metadataHint: "Remove localização, dados da câmera e nomes dos arquivos antes do envio. Imagens animadas viram fotos estáticas.",

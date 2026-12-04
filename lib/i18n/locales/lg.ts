@@ -1,4 +1,19 @@
 export const lg = {
+  passwordAccess: {
+    mode: "Nga okozesa ekigambo ekyama",
+    label: "Ekigambo ekyama eky’okugabana",
+    hint: "Kozesa ennukuta ezitakka wansi wa 16 oba yenga ekigambo ekyama. Kitereke era kiweereze kyokka awatali linki. Omuntu yenna alina byombi asobola okusoma ekiwandiiko kino ne mu maaso.",
+    show: "Laga",
+    hide: "Kweka",
+    generate: "Yenga ekigambo ekyama",
+    publish: "Fuluma n’ekigambo ekyama",
+    add: "Gattako ekigambo ekyama",
+    save: "Kiriza okuyingira n’ekigambo ekyama",
+    open: "Ggulawo n’ekigambo ekyama",
+    cancel: "Sazaamu",
+    changed: "Ekiwandiiko oba akawunti ekyuse. Ddamu okutikka.",
+    failed: "Ekiwandiiko tekigguse. Kebera ekigambo ekyama.",
+  },
   privateReader: {
     unlockProfile: "Ggulawo pulofayiro ey’ekyama",
     lockProfile: "Siba pulofayiro",
@@ -645,9 +660,10 @@ export const lg = {
     },
   },
   composePrivacy: {
+    privateSnap: "Snap ey’ekyama",
     visibility: "Ani asobola okulaba",
     public: "Bonna",
-    startPrivate: "Wandiika ekigambo ekyange nzekka",
+    startPrivate: "Wandiika mu kyama · nze nzekka oba n’ekigambo ekyama",
     advanced: "Enteekateeka endala",
     removeMetadata: "Ggyamu ebikwata ku bifaananyi ebipya",
     metadataHint: "Ggyamu ekifo, ebikwata ku kkamera n'amannya ga fayiro nga tonnaba kuziteeka ku mutimbagano. Ebifaananyi ebitambula bifuuka bya lubeerera.",

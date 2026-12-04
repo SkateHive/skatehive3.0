@@ -1,4 +1,19 @@
 export const es = {
+  passwordAccess: {
+    mode: "Con contraseña",
+    label: "Contraseña para compartir",
+    hint: "Usa al menos 16 caracteres o genera una contraseña aleatoria. Guárdala y compártela por separado del enlace. Quien tenga ambos podrá leer esta versión en el futuro.",
+    show: "Mostrar",
+    hide: "Ocultar",
+    generate: "Generar contraseña",
+    publish: "Publicar con contraseña",
+    add: "Añadir acceso con contraseña",
+    save: "Activar acceso con contraseña",
+    open: "Abrir con contraseña",
+    cancel: "Cancelar",
+    changed: "La publicación o la cuenta cambió. Recarga la página.",
+    failed: "No se pudo abrir la publicación. Revisa la contraseña.",
+  },
   privateReader: {
     unlockProfile: "Desbloquear perfil privado",
     lockProfile: "Bloquear perfil",
@@ -643,9 +658,10 @@ export const es = {
     },
   },
   composePrivacy: {
+    privateSnap: "Snap privado",
     visibility: "Visibilidad",
     public: "Público",
-    startPrivate: "Crear una publicación solo para mí",
+    startPrivate: "Crear publicación privada · solo yo o con contraseña",
     advanced: "Opciones avanzadas",
     removeMetadata: "Eliminar metadatos de las próximas fotos",
     metadataHint: "Elimina ubicación, datos de la cámara y nombres de archivo antes de la subida. Las imágenes animadas pasan a ser fotos fijas.",

@@ -1,4 +1,19 @@
 export const en = {
+  passwordAccess: {
+    mode: "With password",
+    label: "Sharing password",
+    hint: "Use at least 16 characters, or generate a random password. Keep it and share it separately from the link. Anyone with both can read this revision indefinitely.",
+    show: "Show",
+    hide: "Hide",
+    generate: "Generate password",
+    publish: "Publish with password",
+    add: "Add password access",
+    save: "Enable password access",
+    open: "Open with password",
+    cancel: "Cancel",
+    changed: "The post or account changed. Reload before trying again.",
+    failed: "Could not open the post. Check the password.",
+  },
   privateReader: {
     unlockProfile: "Unlock private profile",
     lockProfile: "Lock profile",
@@ -626,9 +641,10 @@ export const en = {
     },
   },
   composePrivacy: {
+    privateSnap: "Private Snap",
     visibility: "Visibility",
     public: "Public",
-    startPrivate: "Start an Only me post",
+    startPrivate: "Create private post · only me or with password",
     advanced: "Advanced options",
     removeMetadata: "Remove metadata from new photo uploads",
     metadataHint: "Removes location, camera details and filenames before upload. Animated images become still photos.",
