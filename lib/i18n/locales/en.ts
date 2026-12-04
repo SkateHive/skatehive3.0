@@ -1,5 +1,6 @@
 export const en = {
   privateReader: {
+    encryptPending: "Encrypt pending posts",
     unlockProfile: "Unlock private profile",
     lockProfile: "Lock profile",
     openedCount: "Posts opened:",

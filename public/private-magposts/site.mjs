@@ -1,9 +1,35 @@
+import { inScope } from "./scope.mjs";
 import { isPrivatePost, openPost, PREFIX, sealPost, walletCall } from "./crypto.mjs";
 
 const el = id => document.getElementById(id);
 const params = new URLSearchParams(location.search);
 const requestedAuthor = params.get("author") || "xvlad";
 const author = /^[a-z][a-z0-9.-]{2,15}$/.test(requestedAuthor) ? requestedAuthor : "xvlad";
+const pendingOnly = params.get("mode") === "pending";
+const kind = params.get("kind") === "snaps" ? "snaps" : "posts";
+const otherScope = new URLSearchParams({author, kind: kind === "snaps" ? "posts" : "snaps"});
+el("scopeLink").href = "?" + otherScope;
+el("scopeLink").textContent = kind === "snaps" ? "Ver MagPosts" : "Ver snaps";
+if (kind === "snaps") {
+  document.title = "Snaps privados · SkateHive";
+  el("heading").textContent = "Snaps privados";
+  el("scan").textContent = "Criptografar todos os snaps";
+}
+el("pendingLink").href = "?" + new URLSearchParams({mode:"pending", author});
+if (pendingOnly) {
+  if (params.get("author") !== author) {
+    el("status").textContent = "Abra a fila pelo perfil da sua conta Hive.";
+    el("bulk").hidden = true;
+    document.querySelector(".layout").hidden = true;
+    throw new Error("Conta Hive ausente ou inválida.");
+  }
+  el("pendingLink").hidden = true;
+  document.title = "Criptografar pendentes · SkateHive";
+  el("heading").textContent = "Criptografar pendentes";
+  el("scan").textContent = "Atualizar prévia";
+  el("scopeLink").hidden = true;
+  document.querySelector(".layout").hidden = true;
+}
 const seen = new Set();
 const submitted = new Map();
 let cursor = null;
@@ -43,7 +69,7 @@ function permlinkFrom(input) {
 
 async function getPost(permlink) {
   const post = await rpc("condenser_api.get_content", [author, permlink]);
-  if (post?.author !== author || post?.permlink !== permlink || post.parent_author !== "" || !post.body) {
+  if (post?.author !== author || post?.permlink !== permlink || !(pendingOnly ? inScope(post, "posts") || inScope(post, "snaps") : inScope(post, kind)) || !post.body) {
     throw new Error("Publicação original não encontrada nesta conta.");
   }
   const pending = submitted.get(permlink);
@@ -123,12 +149,12 @@ async function choose(permlink) {
 
 async function more() {
   const page = await rpc("bridge.get_account_posts", {
-    account: author, sort: "posts", limit: 20,
+    account: author, sort: kind === "snaps" ? "comments" : "posts", limit: 20,
     ...(cursor && { start_author: author, start_permlink: cursor })
   });
   if (!Array.isArray(page)) throw new Error("Resposta inesperada da Hive.");
   for (const post of page) {
-    if (post.author !== author || post.parent_author || seen.has(post.permlink)) continue;
+    if (post.author !== author || !inScope(post, kind) || seen.has(post.permlink)) continue;
     seen.add(post.permlink);
     const button = document.createElement("button");
     button.className = "item";
@@ -200,7 +226,7 @@ el("action").onclick = () => run(async () => {
   el("status").textContent = "Confirme na Keychain a proteção e a leitura de teste da chave de memo.";
   const metadata = JSON.parse(current.json_metadata || "{}");
   const sealed = await sealPost(author, { title: current.title, body: current.body, metadata }, current.parent_permlink);
-  const operation = ["comment", { parent_author: "", parent_permlink: current.parent_permlink,
+  const operation = ["comment", { parent_author: current.parent_author, parent_permlink: current.parent_permlink,
     author, permlink: current.permlink, ...sealed }];
   if (new TextEncoder().encode(JSON.stringify(operation)).length > 64000) {
     throw new Error("Esta publicação cifrada excede o tamanho suportado para uma edição Hive.");
@@ -215,14 +241,9 @@ el("action").onclick = () => run(async () => {
   rememberEdit(current, sealed);
   el("status").textContent = "Edição enviada à Hive." + (receipt?.id ? " Transação " + receipt.id : "");
 });
-run(async () => {
-  if (params.has("permlink")) await choose(permlinkFrom(params.get("permlink")));
-  await more();
-});
-
 let plan;
 const progress = message => { el("progress").textContent = message; };
-el("scan").onclick = () => run(async () => {
+async function scan() {
   plan = null;
   el("confirm").hidden = true;
   el("batchReview").hidden = true;
@@ -236,12 +257,19 @@ el("scan").onclick = () => run(async () => {
     library.onerror = () => reject(new Error("Não foi possível carregar a biblioteca Hive."));
     document.head.append(library);
   });
-  const links = await allPermlinks(author, rpc, count => progress("Buscando todas as publicações… " + count));
+  const links = [];
+  for (const scope of pendingOnly ? ["posts", "snaps"] : [kind]) {
+    const label = scope === "snaps" ? "snaps" : "posts";
+    const pageLinks = await allPermlinks(author, rpc,
+      count => progress("Buscando " + label + "… " + count), scope,
+      pendingOnly ? post => !locked(post) : undefined);
+    links.push(...pageLinks);
+  }
   plan = await prepareBatch({author, links, rpc, getPost, locked, dhive:window.dhive,
     progress: n => progress("Preparando a prévia: " + n + " de " + links.length)});
-  el("summary").textContent = "@" + author + " · " + links.length + " publicações originais em todas as comunidades. " +
+  el("summary").textContent = "@" + author + " · " + links.length + (pendingOnly ? " posts e snaps para conferir. " : kind === "snaps" ? " snaps da conta. " : " publicações originais em todas as comunidades. ") +
     plan.entries.length + " para criptografar em " + plan.entries.length + " transações, uma por bloco. " +
-    plan.privateLinks.length + " já privadas. " + plan.skipped.length + " fora do lote.";
+    (pendingOnly ? "" : plan.privateLinks.length + " já privadas. ") + plan.skipped.length + " fora do lote.";
   const descriptions = [
     ...plan.entries.map(({post}) => (post.title || "Sem título") + " · " + post.permlink),
     ...plan.skipped.map(([link, reason]) => link + " · Fora do lote: " + reason)
@@ -254,8 +282,9 @@ el("scan").onclick = () => run(async () => {
   el("batchReview").hidden = false;
   el("confirm").textContent = "Confirmar " + plan.entries.length + " edições na Keychain";
   el("confirm").hidden = !plan.entries.length;
-  progress(plan.entries.length ? "Revise a lista antes de confirmar. Nenhuma edição foi enviada." : "Prévia concluída.");
-});
+  progress(plan.entries.length ? "Revise a lista antes de confirmar. Nenhuma edição foi enviada." : plan.skipped.length ? "Confira os itens fora do lote." : "Nenhuma publicação pendente.");
+}
+el("scan").onclick = () => run(scan);
 el("confirm").onclick = () => run(async () => {
   if (!plan?.entries.length) return;
   const { verifyBatchWallet, waitForEditSlot, confirmRevision } = await import("./batch.mjs");
@@ -295,3 +324,12 @@ el("confirm").onclick = () => run(async () => {
     plan = null;
   }
 });
+
+if (pendingOnly) {
+  run(scan);
+} else {
+  run(async () => {
+    if (params.has("permlink")) await choose(permlinkFrom(params.get("permlink")));
+    await more();
+  });
+}

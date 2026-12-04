@@ -1,5 +1,6 @@
 export const lg = {
   privateReader: {
+    encryptPending: "Siba ebiwandiiko ebisigadde",
     unlockProfile: "Ggulawo pulofayiro ey’ekyama",
     lockProfile: "Siba pulofayiro",
     openedCount: "Ebiwandiiko ebigguliddwa:",

@@ -9,6 +9,9 @@ export default function PrivateProfileControl({ author }: { author: string }) {
   if (!session?.owner || session.owner !== author) return null;
   return (
     <Box my={2}>
+      <Button as="a" size="sm" mr={2} href={`/private-magposts/index.html?mode=pending&author=${encodeURIComponent(author)}`}>
+        {t("encryptPending")}
+      </Button>
       {!session.done && (
         <Button size="sm" isDisabled={session.busy} onClick={session.unlock}>
           {t("unlockProfile")}
