@@ -1,5 +1,9 @@
 export const en = {
   privateReader: {
+    unlockProfile: "Unlock private profile",
+    lockProfile: "Lock profile",
+    openedCount: "Posts opened:",
+
     comments: "Comments",
     noComments: "No comments yet.",
     showReplies: "Show replies",

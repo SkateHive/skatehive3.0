@@ -1,5 +1,7 @@
 "use client";
-import { LOCKED_IMAGE } from "@/lib/hive/privatePost";
+import { usePrivateProfile } from "@/contexts/PrivateProfileSession";
+import UnlockedPreview from "@/components/profile/UnlockedPreview";
+import PrivateCover from "@/components/shared/PrivateCover";
 import { hasPrivateContent, publicPostPreview } from "@/lib/hive/privatePostPreview";
 import { useState, useRef, useMemo, useEffect, lazy, Suspense } from "react";
 import {
@@ -185,6 +187,7 @@ export interface MagazineProps {
 }
 
 export default function Magazine(props: MagazineProps) {
+  const session = usePrivateProfile();
   const flipBookRef = useRef<any>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
@@ -248,8 +251,8 @@ export default function Magazine(props: MagazineProps) {
     const finalPosts = shouldFetchPosts
       ? magazinePosts.posts
       : props.posts || [];
-    return finalPosts.map(publicPostPreview);
-  }, [magazinePosts.posts, props.posts, shouldFetchPosts]);
+    return finalPosts.map(post => ({ ...publicPostPreview(post), opened: session?.read(post) }));
+  }, [magazinePosts.posts, props.posts, shouldFetchPosts, session]);
 
   // Optimize initialization for better performance
   useEffect(() => {
@@ -520,7 +523,7 @@ export default function Magazine(props: MagazineProps) {
               )}
             </Box>
           </Box>
-          {[...filteredPosts.map((post: Discussion, index) => {
+          {[...filteredPosts.map((post: Discussion & {opened?: import("@/public/private-magposts/crypto.mjs").PrivatePayload}, index) => {
             const isLeftPage = index % 2 === 0;
             const pageBorderRadius = isLeftPage
               ? "16px 0 0 0px"
@@ -571,7 +574,7 @@ export default function Magazine(props: MagazineProps) {
                   className="magazine-title"
                   color={PAPER.headline}
                 >
-                  {post.title}
+                  {post.opened?.title || post.title}
                 </Heading>
                 <Box className="magazine-rule" />
                 <Box
@@ -590,9 +593,9 @@ export default function Magazine(props: MagazineProps) {
                   data-hr-style={tweaks.hrStyle}
                   data-link-underline={tweaks.linkUnderline}
                 >
-                  {hasPrivateContent(post) ? (
+                  {post.opened ? <UnlockedPreview author={post.author} permlink={post.permlink} plain={post.opened} /> : hasPrivateContent(post) ? (
                     <a href={`/post/${encodeURIComponent(post.author)}/${encodeURIComponent(post.permlink)}`}>
-                      <Image src={new URL(LOCKED_IMAGE).pathname} alt={post.title} />
+                      <PrivateCover alt={post.title} />
                     </a>
                   ) : !isInitialized ? (
                     <Box

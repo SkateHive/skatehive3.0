@@ -1,5 +1,6 @@
 "use client";
 
+import PrivateCover from "@/components/shared/PrivateCover";
 import React, { useEffect, useState } from "react";
 import {
   Box,
@@ -16,7 +17,6 @@ import {
 import { Discussion } from "@hiveio/dhive";
 import HiveClient from "@/lib/hive/hiveclient";
 import { hasPrivateContent, publicPostPreview } from "@/lib/hive/privatePostPreview";
-import { LOCKED_IMAGE } from "@/lib/hive/privatePost";
 import { extractImageUrls } from "@/lib/utils/extractImageUrls";
 import NextLink from "next/link";
 import { trackInternalLinkClick } from "@/lib/analytics/events";
@@ -169,7 +169,7 @@ export default function RelatedPosts({
         {posts.map((source, index) => {
           const post = publicPostPreview(source);
           const images = extractImageUrls(post.body);
-          const thumbnail = hasPrivateContent(post) ? LOCKED_IMAGE : images[0] || "/ogimage.png";
+          const thumbnail = images[0] || "/ogimage.png";
           const cleanAuthor = post.author.startsWith("@")
             ? post.author.slice(1)
             : post.author;
@@ -201,7 +201,7 @@ export default function RelatedPosts({
                   bg="gray.900"
                   overflow="hidden"
                 >
-                  <Image
+                  {hasPrivateContent(source) ? <PrivateCover alt={post.title} style={{position:"absolute",inset:0}} /> : <Image
                     src={thumbnail}
                     alt={post.title || "Related post"}
                     position="absolute"
@@ -212,7 +212,7 @@ export default function RelatedPosts({
                     objectFit="cover"
                     transition="transform 0.3s"
                     _groupHover={{ transform: "scale(1.05)" }}
-                  />
+                  />}
                 </Box>
                 <Box p={3}>
                   <Text

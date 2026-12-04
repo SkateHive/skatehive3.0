@@ -54,7 +54,7 @@ function CommentList({ author, permlink }: Parent) {
 
 export default function PrivateDiscussion(parent: Parent) {
   const t = useTranslations("privateReader");
-  return <Box as="section" id="comments">
+  return <Box as="section">
     <Heading as="h2" size="md">{t("comments")}</Heading>
     <CommentList {...parent} />
   </Box>;

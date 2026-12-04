@@ -1,4 +1,6 @@
 "use client";
+import { usePrivateProfile } from "@/contexts/PrivateProfileSession";
+import UnlockedPreview from "@/components/profile/UnlockedPreview";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   Box,
@@ -12,6 +14,9 @@ import {
 import { FaImage } from "react-icons/fa";
 import useUserSnaps from "@/hooks/useUserSnaps";
 import { useProfileDebug } from "@/lib/utils/profileDebug";
+import PrivateCover from "@/components/shared/PrivateCover";
+import Link from "next/link";
+import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
 import VideoPreview from "./VideoPreview";
 import SnapModal, { type SnapWithMedia } from "./SnapModal";
 import { preloadThumbnails } from "@/hooks/useVideoThumbnail";
@@ -30,6 +35,10 @@ const SnapGridItem = React.memo(
     const hasMultipleMedia =
       snap.media.images.length + snap.media.videos.length > 1;
     const { src: imageSrc, onError: onImageError } = useHeicFallback(firstImage || "");
+
+    const opened = usePrivateProfile()?.read(snap);
+    if (opened) return <UnlockedPreview author={snap.author} permlink={snap.permlink} plain={opened} />;
+    if (hasPrivateContent(snap)) return <Link href={`/post/${snap.author}/${snap.permlink}`}><PrivateCover alt={snap.title || "Private snap"} /></Link>;
 
     return (
       <Box
