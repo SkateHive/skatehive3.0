@@ -3,6 +3,7 @@ import imageCompression from "browser-image-compression";
 import { uploadToIpfs, generateVideoIframeMarkdown } from "@/lib/markdown/composeUtils";
 import { isHeicFile, convertHeicIfNeeded } from "@/lib/utils/heicToJpeg";
 import { extractExif, exifToAltText } from "@/lib/utils/exifExtractor";
+import { stripPhotoMetadata } from "@/lib/utils/stripPhotoMetadata";
 import { cleanFilename } from "@/lib/seo/metadataGenerator";
 
 // Optimized hook with better error handling and progress tracking
@@ -168,7 +169,7 @@ export const useVideoUpload = (insertAtCursor: (content: string) => void) => {
 };
 
 // Enhanced file drop upload with better error handling
-export const useFileDropUpload = (insertAtCursor: (content: string) => void) => {
+export const useFileDropUpload = (insertAtCursor: (content: string) => void, removePhotoMetadata = false) => {
     const [isUploading, setIsUploading] = useState(false);
     const [uploadCount, setUploadCount] = useState(0);
     const [errors, setErrors] = useState<string[]>([]);
@@ -208,11 +209,15 @@ export const useFileDropUpload = (insertAtCursor: (content: string) => void) => 
                     }
                 }
                 
+                if (removePhotoMetadata && fileToUpload.type.startsWith("image/")) {
+                    fileToUpload = await stripPhotoMetadata(fileToUpload);
+                    fileName = fileToUpload.name;
+                }
                 const url = await uploadToIpfs(fileToUpload, fileName);
                 
                 if (fileToUpload.type.startsWith("image/")) {
                     // Extract EXIF for better alt text
-                    const exifData = await extractExif(fileToUpload);
+                    const exifData = removePhotoMetadata ? null : await extractExif(fileToUpload);
                     
                     // Generate smart alt text
                     let altText = '';

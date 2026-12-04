@@ -1,3 +1,4 @@
+import { publicPostPreview } from "@/lib/hive/privatePostPreview";
 import { APP_CONFIG, HIVE_CONFIG } from "@/config/app.config";
 import HiveClient from "@/lib/hive/hiveclient";
 
@@ -69,6 +70,7 @@ export async function GET() {
 
     const items = (posts || [])
       .filter((p) => p?.author && p?.permlink && p?.title)
+      .map(publicPostPreview)
       .map((post) => {
         const postUrl = `${BASE_URL}/post/${post.author}/${post.permlink}`;
         const pubDate = post.created

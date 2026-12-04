@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>MagPosts privados · SkateHive</title><link rel="stylesheet" href="./style.css"></head>
+<body><main>
+<header><b>SkateHive</b><span id="account"></span></header>
+<h1>MagPosts privados</h1><p>Criptografe todos os seus MagPosts ou escolha uma publicação. A edição substitui o título, o texto e a capa na versão atual. Versões antigas, links de mídia e cópias públicas continuam acessíveis. Capas em cache podem demorar a atualizar.</p>
+<p>Ao migrar de conta, guarde a chave de memo desta conta para continuar lendo.</p>
+<section id="bulk"><button class="primary" id="scan">Criptografar todos os MagPosts</button>
+<div id="batchReview" hidden><p id="summary"></p><details><summary>Ver publicações do lote</summary><ul id="batchItems"></ul></details>
+<button class="primary" id="confirm" hidden></button></div><p id="progress" role="status"></p></section>
+<div class="layout"><section><h2>Suas publicações</h2><form id="lookup"><label for="permlink">Link ou permlink do post</label><div class="field"><input required id="permlink" autocomplete="off"><button>Abrir</button></div></form>
+<div id="posts"></div><button id="more">Carregar mais</button></section>
+<section id="review" hidden><img id="cover" alt="Capa verde de publicação criptografada"><h2 id="title"></h2><p id="identity"></p><pre id="excerpt"></pre>
+<button class="primary" id="action"></button></section></div>
+<p role="status" aria-live="polite" id="status"></p>
+</main><script type="module" src="./site.mjs"></script></body></html>

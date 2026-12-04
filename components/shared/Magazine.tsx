@@ -1,4 +1,6 @@
 "use client";
+import { LOCKED_IMAGE } from "@/lib/hive/privatePost";
+import { hasPrivateContent, publicPostPreview } from "@/lib/hive/privatePostPreview";
 import { useState, useRef, useMemo, useEffect, lazy, Suspense } from "react";
 import {
   Box,
@@ -246,7 +248,7 @@ export default function Magazine(props: MagazineProps) {
     const finalPosts = shouldFetchPosts
       ? magazinePosts.posts
       : props.posts || [];
-    return finalPosts;
+    return finalPosts.map(publicPostPreview);
   }, [magazinePosts.posts, props.posts, shouldFetchPosts]);
 
   // Optimize initialization for better performance
@@ -588,7 +590,11 @@ export default function Magazine(props: MagazineProps) {
                   data-hr-style={tweaks.hrStyle}
                   data-link-underline={tweaks.linkUnderline}
                 >
-                  {!isInitialized ? (
+                  {hasPrivateContent(post) ? (
+                    <a href={`/post/${encodeURIComponent(post.author)}/${encodeURIComponent(post.permlink)}`}>
+                      <Image src={new URL(LOCKED_IMAGE).pathname} alt={post.title} />
+                    </a>
+                  ) : !isInitialized ? (
                     <Box
                       display="flex"
                       justifyContent="center"

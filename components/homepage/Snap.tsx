@@ -1,3 +1,5 @@
+import { useTranslations } from "@/lib/i18n/hooks";
+import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
 import {
   Box,
   Text,
@@ -108,7 +110,23 @@ interface SnapProps {
   isCommentRow?: boolean;
 }
 
-const Snap = React.memo(function Snap({
+const Snap = React.memo(function Snap(props: SnapProps) {
+  const t = useTranslations("privateReader");
+  const { discussion } = props;
+  if (hasPrivateContent(discussion)) {
+    return (
+      <Box p={4}>
+        <a href={`/post/${encodeURIComponent(discussion.author)}/${encodeURIComponent(discussion.permlink)}`}>
+          <img src="/images/private-post-noise.png" alt="" width="320" height="168" />
+          🔒 {t("title")} · @{discussion.author}
+        </a>
+      </Box>
+    );
+  }
+  return <PublicSnap {...props} />;
+});
+
+function PublicSnap({
   discussion,
   onOpen,
   setReply,
@@ -919,6 +937,6 @@ const Snap = React.memo(function Snap({
       )}
     </Box>
   );
-});
+}
 
 export default Snap;

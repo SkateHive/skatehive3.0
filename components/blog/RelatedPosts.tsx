@@ -15,6 +15,8 @@ import {
 } from "@chakra-ui/react";
 import { Discussion } from "@hiveio/dhive";
 import HiveClient from "@/lib/hive/hiveclient";
+import { hasPrivateContent, publicPostPreview } from "@/lib/hive/privatePostPreview";
+import { LOCKED_IMAGE } from "@/lib/hive/privatePost";
 import { extractImageUrls } from "@/lib/utils/extractImageUrls";
 import NextLink from "next/link";
 import { trackInternalLinkClick } from "@/lib/analytics/events";
@@ -164,9 +166,10 @@ export default function RelatedPosts({
         Related Posts
       </Heading>
       <SimpleGrid columns={{ base: 1, sm: 2, md: 4 }} spacing={4}>
-        {posts.map((post, index) => {
+        {posts.map((source, index) => {
+          const post = publicPostPreview(source);
           const images = extractImageUrls(post.body);
-          const thumbnail = images[0] || "/ogimage.png";
+          const thumbnail = hasPrivateContent(post) ? LOCKED_IMAGE : images[0] || "/ogimage.png";
           const cleanAuthor = post.author.startsWith("@")
             ? post.author.slice(1)
             : post.author;

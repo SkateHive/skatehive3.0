@@ -13,6 +13,7 @@ import {
   extractImageUrls,
   extractVideoUrls,
 } from "@/lib/utils/extractImageUrls";
+import { stripPhotoMetadata } from "@/lib/utils/stripPhotoMetadata";
 import { uploadToHiveImagesWithRetry } from "@/lib/utils/imageUpload";
 
 interface ThumbnailPickerProps {
@@ -23,6 +24,7 @@ interface ThumbnailPickerProps {
   uploadedThumbnail?: string | null;
   setUploadedThumbnail?: (thumbnail: string | null) => void;
   uploadedVideoUrl?: string | null;
+  removePhotoMetadata?: boolean;
 }
 
 // Memoized thumbnail box to prevent re-renders
@@ -110,6 +112,7 @@ export default function ThumbnailPicker({
   uploadedThumbnail: externalUploadedThumbnail,
   setUploadedThumbnail: externalSetUploadedThumbnail,
   uploadedVideoUrl,
+  removePhotoMetadata = false,
 }: ThumbnailPickerProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [isUploading, setIsUploading] = useState(false);
@@ -143,6 +146,17 @@ export default function ThumbnailPicker({
     setIsUploading(true);
     setUploadError(null);
 
+    e.target.value = "";
+    let photo = file;
+    if (removePhotoMetadata) {
+      try {
+        photo = await stripPhotoMetadata(file);
+      } catch (error) {
+        setIsUploading(false);
+        setUploadError(error instanceof Error ? error.message : "Could not remove metadata.");
+        return;
+      }
+    }
     const reader = new FileReader();
     
     reader.onload = async (event) => {
@@ -152,7 +166,7 @@ export default function ThumbnailPicker({
           throw new Error("Failed to read file");
         }
 
-        const result = await uploadToHiveImagesWithRetry(dataUrl, file.name);
+        const result = await uploadToHiveImagesWithRetry(dataUrl, photo.name);
         setUploadedThumbnail(result.url);
         setSelectedThumbnail(result.url);
         setUploadError(null);
@@ -170,9 +184,7 @@ export default function ThumbnailPicker({
       setUploadError("Failed to read file");
     };
     
-    reader.readAsDataURL(file);
-
-    e.target.value = "";
+    reader.readAsDataURL(photo);
   };
 
   const handleRemoveUploaded = (e: React.MouseEvent) => {
