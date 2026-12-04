@@ -1,6 +1,7 @@
 // app/page.tsx
 "use client";
 
+import { checkDiscussionRoot } from "@/lib/hive/discussionAccess";
 import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
 import { Box, Flex, Spinner } from "@chakra-ui/react";
 import SnapList from "../homepage/SnapList";
@@ -33,7 +34,7 @@ function LoadedPost({ author, permlink }: PostPageProps) {
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
-    getPost(author, permlink).then(value => { if (active) setPost(value); })
+    getPost(author, permlink).then(value => checkDiscussionRoot(value, getPost)).then(value => { if (active) setPost(value); })
       .catch(() => { if (active) setError("Failed to load post"); });
     return () => { active = false; };
   }, [author, permlink]);

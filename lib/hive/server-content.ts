@@ -1,3 +1,4 @@
+import { checkDiscussionRoot } from "./discussionAccess";
 import { publicPostPreview } from "@/lib/hive/privatePostPreview";
 import { cache } from "react";
 import HiveClient from "@/lib/hive/hiveclient";
@@ -48,7 +49,9 @@ export const getPostContent = cache(
         permlink,
       ])) as Discussion;
       if (!post || !post.author) return null;
-      return publicPostPreview(post);
+      return publicPostPreview(await checkDiscussionRoot(post, (rootAuthor, rootPermlink) =>
+        HiveClient.database.call("get_content", [rootAuthor, rootPermlink])
+      ));
     } catch (error) {
       console.error(
         `[getPostContent] @${cleanAuthor(author)}/${permlink}:`,
