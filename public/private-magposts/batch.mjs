@@ -1,16 +1,17 @@
+import { inScope } from "./scope.mjs";
 import { openPost, sealPost } from "./crypto.mjs";
 
 // An inclusive cursor repeats the last item at the start of the next page.
-export async function allPermlinks(author, rpc, progress) {
+export async function allPermlinks(author, rpc, progress, kind = "posts") {
   const links = new Set();
   const cursors = new Set();
   let cursor;
   while (true) {
-    const page = await rpc("bridge.get_account_posts", {account: author, sort: "posts", limit: 20,
+    const page = await rpc("bridge.get_account_posts", {account: author, sort: kind === "snaps" ? "comments" : "posts", limit: 20,
       ...(cursor && {start_author: author, start_permlink: cursor})});
     if (!Array.isArray(page)) throw new Error("A Hive devolveu uma página inválida.");
     for (const post of page) {
-      if (post.author === author && !post.parent_author && !post.depth) links.add(post.permlink);
+      if (post.author === author && inScope(post, kind)) links.add(post.permlink);
     }
     progress(links.size);
     if (page.length < 20) return [...links];
@@ -66,7 +67,7 @@ export async function prepareBatch({author, links, rpc, getPost, locked, dhive, 
       catch { skipped.push([post.permlink, "metadados inválidos"]); continue; }
       const sealed = await sealPost(author, { title:post.title, body:post.body, metadata }, post.parent_permlink,
         (_, memo) => dhive.Memo.encode(sender, recipient, memo), (_, memo) => dhive.Memo.decode(sender, memo));
-      const op = ["comment", { parent_author:"", parent_permlink:post.parent_permlink,
+      const op = ["comment", { parent_author:post.parent_author, parent_permlink:post.parent_permlink,
         author, permlink:post.permlink, ...sealed }];
       const entry = {post, op, sealed};
       if (new TextEncoder().encode(JSON.stringify([op])).length > 64000) {

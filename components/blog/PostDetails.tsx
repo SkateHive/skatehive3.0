@@ -153,6 +153,7 @@ export default function PostDetails({
   post,
   onOpenConversation,
 }: PostDetailsProps) {
+  const isSnap = post.parent_author === "peak.snaps" && post.parent_permlink?.startsWith("snap-container-") && post.depth === 1;
   const tPrivate = useTranslations("privateReader");
   const { title, author, body, created } = post;
   const safeUser = useMemo(
@@ -752,10 +753,10 @@ export default function PostDetails({
                   p={1}
                 />
               )}
-              {isAuthor && !post.parent_author && !softPost?.user && (
+              {isAuthor && (!post.parent_author || isSnap) && !softPost?.user && (
                 <IconButton
                   as="a"
-                  href={`/private-magposts/index.html?author=${encodeURIComponent(author)}&permlink=${encodeURIComponent(post.permlink)}`}
+                  href={`/private-magposts/index.html?author=${encodeURIComponent(author)}&permlink=${encodeURIComponent(post.permlink)}${isSnap ? "&kind=snaps" : ""}`}
                   aria-label={tPrivate("encrypt")}
                   title={tPrivate("encrypt")}
                   icon={<FaLock />}
