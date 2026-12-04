@@ -19,13 +19,14 @@ export default function PrivateCover({ post, alt = "", style }: Props) {
   for (const char of post.author + "/" + post.permlink) {
     hash = Math.imul(hash ^ char.charCodeAt(0), 16777619) >>> 0;
   }
-  const cover = covers[hash % covers.length];
+  const variant = (hash ^ (hash >>> 16)) >>> 0;
+  const cover = covers[variant % covers.length];
   return (
     <picture style={{ display: "block", width: "100%", ...style }}>
       <source media="(prefers-reduced-motion: no-preference)" srcSet={cover + ".webp"} />
       <img alt={alt} src={cover + ".png"} width={1200} height={630} loading="lazy"
         style={{ display: "block", width: "100%", height: "100%", objectFit: "cover", imageRendering: "pixelated",
-          transform: hash & 4 ? "scaleX(-1)" : undefined }} />
+          transform: variant & 4 ? "scaleX(-1)" : undefined }} />
     </picture>
   );
 }
