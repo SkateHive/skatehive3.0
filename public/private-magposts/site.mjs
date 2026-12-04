@@ -53,12 +53,53 @@ async function getPost(permlink) {
 }
 
 function show(post) {
+  el("comments").hidden = true;
+  el("thread").replaceChildren();
   selected = post;
   el("review").hidden = false;
   el("identity").textContent = "@" + author + "/" + post.permlink;
   el("title").textContent = locked(post) ? "Publicação criptografada" : post.title;
   el("excerpt").textContent = locked(post) ? "Só eu" : post.body.slice(0, 1200);
   el("action").textContent = locked(post) ? "Abrir com a chave de memo" : "Criptografar este post · Só eu";
+}
+
+async function loadReplies(parent, container) {
+  const view = document.createElement("div");
+  container.replaceChildren(view);
+  view.textContent = "Carregando comentários…";
+  try {
+    const rows = await rpc("condenser_api.get_content_replies", [parent.author, parent.permlink]);
+    if (!view.isConnected) return;
+    view.replaceChildren();
+    const replies = rows.filter(reply => reply.parent_author === parent.author && reply.parent_permlink === parent.permlink);
+    if (!replies.length) view.textContent = "Ainda não há comentários.";
+    for (const reply of replies) {
+      const item = document.createElement("article");
+      const by = document.createElement("strong");
+      by.textContent = "@" + reply.author;
+      const body = document.createElement("pre");
+      body.textContent = locked(reply) ? "Comentário criptografado" : reply.body;
+      item.append(by, body);
+      if (reply.children > 0 && !locked(reply)) {
+        const details = document.createElement("details");
+        const summary = document.createElement("summary");
+        summary.textContent = "Respostas";
+        const nested = document.createElement("div");
+        details.append(summary, nested);
+        details.ontoggle = () => {
+          if (details.open && !nested.hasChildNodes()) void loadReplies(reply, nested);
+        };
+        item.append(details);
+      }
+      view.append(item);
+    }
+  } catch {
+    if (!view.isConnected) return;
+    const retry = document.createElement("button");
+    retry.textContent = "Tentar novamente";
+    retry.onclick = () => loadReplies(parent, container);
+    view.replaceChildren("Falha ao carregar os comentários. ", retry);
+  }
 }
 
 async function run(action) {
@@ -135,6 +176,11 @@ el("lookup").onsubmit = event => {
   run(() => choose(permlinkFrom(el("permlink").value)));
 };
 el("action").onclick = () => run(async () => {
+  if (!el("comments").hidden) {
+    show(selected);
+    el("status").textContent = "";
+    return;
+  }
   const reviewed = selected;
   const current = await getPost(reviewed.permlink);
   if (version(current) !== version(reviewed)) {
@@ -145,6 +191,9 @@ el("action").onclick = () => run(async () => {
     const payload = await openPost(author, current.body, current.json_metadata);
     el("title").textContent = payload.title;
     el("excerpt").textContent = payload.body;
+    el("comments").hidden = false;
+    el("action").textContent = "Bloquear publicação";
+    void loadReplies(current, el("thread"));
     el("status").textContent = "Aberto neste navegador.";
     return;
   }
@@ -191,7 +240,7 @@ el("scan").onclick = () => run(async () => {
   plan = await prepareBatch({author, links, rpc, getPost, locked, dhive:window.dhive,
     progress: n => progress("Preparando a prévia: " + n + " de " + links.length)});
   el("summary").textContent = "@" + author + " · " + links.length + " publicações originais em todas as comunidades. " +
-    plan.entries.length + " para criptografar em " + plan.groups.length + " transações. " +
+    plan.entries.length + " para criptografar em " + plan.entries.length + " transações, uma por bloco. " +
     plan.privateLinks.length + " já privadas. " + plan.skipped.length + " fora do lote.";
   const descriptions = [
     ...plan.entries.map(({post}) => (post.title || "Sem título") + " · " + post.permlink),
@@ -209,38 +258,39 @@ el("scan").onclick = () => run(async () => {
 });
 el("confirm").onclick = () => run(async () => {
   if (!plan?.entries.length) return;
-  const { verifyBatchWallet } = await import("./batch.mjs");
+  const { verifyBatchWallet, waitForEditSlot, confirmRevision } = await import("./batch.mjs");
   let confirmed = 0;
   let already = 0;
+  let previousBlock = 0;
+  let stage = "Leitura de teste da chave de memo";
   try {
-    progress("Confirme na Keychain a leitura de teste da primeira publicação.");
+    progress(stage + " · confirme na Keychain.");
     await verifyBatchWallet(author, plan.entries[0]);
-    for (const [index, group] of plan.groups.entries()) {
-      const accounts = await rpc("condenser_api.get_accounts", [[author]]);
-      if (accounts.find(a => a.name === author)?.memo_key !== plan.memoKey) throw new Error("A chave de memo mudou.");
-      const remaining = [];
-      for (let start = 0; start < group.length; start += 5) {
-        const chunk = group.slice(start, start + 5);
-        const latest = await Promise.all(chunk.map(entry => getPost(entry.post.permlink)));
-        for (const [i, post] of latest.entries()) {
-          if (locked(post)) { already++; continue; }
-          if (version(post) !== version(chunk[i].post)) throw new Error("Houve outra edição em " + post.permlink + ".");
-          remaining.push(chunk[i]);
-        }
-      }
-      if (!remaining.length) continue;
-      progress("Keychain · transação " + (index + 1) + " de " + plan.groups.length + " · " + remaining.length + " edições.");
-      await walletCall("requestBroadcast", author, remaining.map(entry => entry.op), "Posting");
-      confirmed += remaining.length;
-      for (const entry of remaining) rememberEdit(entry.post, entry.sealed);
+    for (const [index, entry] of plan.entries.entries()) {
+      const label = (index + 1) + "/" + plan.entries.length + " · " + entry.post.permlink;
+      stage = "Aguardando bloco · " + label;
+      progress(stage);
+      previousBlock = await waitForEditSlot(author, plan.memoKey, rpc, previousBlock);
+      stage = "Conferindo versão · " + label;
+      const post = await getPost(entry.post.permlink);
+      if (locked(post)) { already++; continue; }
+      if (version(post) !== version(entry.post)) throw new Error("O post mudou desde a prévia.");
+      stage = "Assinatura de posting · " + label;
+      progress(stage);
+      await walletCall("requestBroadcast", author, [entry.op], "Posting");
+      stage = "Aguardando inclusão na Hive · " + label;
+      progress(stage);
+      await confirmRevision(entry, rpc);
+      confirmed++;
+      rememberEdit(entry.post, entry.sealed);
     }
-    progress("Concluído: " + confirmed + " edições enviadas. " + already + " já estavam privadas ao assinar." +
-      (plan.skipped.length ? " Fora do lote: " + plan.skipped.length + "." : ""));
-    el("status").textContent = "";
+    progress("Concluído: " + confirmed + " edições confirmadas na Hive. " + already + " já privadas." +
+      (plan.skipped.length ? " Fora da fila: " + plan.skipped.length + "." : ""));
   } catch (error) {
-    progress("Lote interrompido. Edições com envio confirmado: " + confirmed + ". Gere uma nova prévia para retomar.");
-    throw error;
+    progress(stage + " — " + error.message + " Edições confirmadas nesta fila: " + confirmed +
+      ". Gere outra prévia para continuar com as pendentes.");
   } finally {
+    el("status").textContent = "";
     el("confirm").hidden = true;
     plan = null;
   }

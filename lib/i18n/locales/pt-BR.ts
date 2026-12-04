@@ -1,5 +1,11 @@
 export const ptBR = {
   privateReader: {
+    comments: "Comentários",
+    noComments: "Ainda não há comentários.",
+    showReplies: "Mostrar respostas",
+    hideReplies: "Ocultar respostas",
+    commentsError: "Falha ao carregar os comentários.",
+    retry: "Tentar novamente",
     title: "Publicação privada",
     unlock: "Abrir com Hive Keychain",
     lock: "Bloquear publicação",

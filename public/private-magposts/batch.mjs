@@ -20,23 +20,32 @@ export async function allPermlinks(author, rpc, progress) {
   }
 }
 
-export function splitTransactions(entries) {
-  const groups = [];
-  let group = [];
-  let size = 2;
-  for (const entry of entries) {
-    const bytes = new TextEncoder().encode(JSON.stringify(entry.op)).length + 1;
-    if (bytes + 2 > 64000) throw new Error("O post cifrado excede o tamanho de uma transação Hive.");
-    if (size + bytes > 64000) {
-      groups.push(group);
-      group = [];
-      size = 2;
-    }
-    group.push(entry);
-    size += bytes;
+const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// Consensus permits one comment edit by the same account per block.
+export async function waitForEditSlot(author, memoKey, rpc, previousBlock, sleep = pause) {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const [head, result] = await Promise.all([
+      rpc("condenser_api.get_dynamic_global_properties", []),
+      rpc("database_api.find_accounts", {accounts: [author]})
+    ]);
+    const account = result.accounts.find(row => row.name === author);
+    if (account?.memo_key !== memoKey) throw new Error("A chave de memo mudou. Gere outra prévia.");
+    if (head.head_block_number > previousBlock &&
+        Date.parse(head.time + "Z") - Date.parse(account.last_post_edit + "Z") >= 3000) return head.head_block_number;
+    await sleep(1500);
   }
-  if (group.length) groups.push(group);
-  return groups;
+  throw new Error("O nó Hive ainda não confirmou um bloco disponível para a próxima edição.");
+}
+
+export async function confirmRevision(entry, rpc, sleep = pause) {
+  for (let attempt = 0; attempt < 30; attempt++) {
+    const post = await rpc("condenser_api.get_content", [entry.post.author, entry.post.permlink]);
+    if (post?.author === entry.post.author && post.permlink === entry.post.permlink && post.body === entry.sealed.body &&
+        post.json_metadata === entry.sealed.json_metadata) return;
+    await sleep(1500);
+  }
+  throw new Error("A carteira aceitou o envio, mas a revisão ainda não apareceu na Hive. Confira o post antes de retomar.");
 }
 
 export async function prepareBatch({author, links, rpc, getPost, locked, dhive, progress}) {
@@ -60,13 +69,15 @@ export async function prepareBatch({author, links, rpc, getPost, locked, dhive, 
       const op = ["comment", { parent_author:"", parent_permlink:post.parent_permlink,
         author, permlink:post.permlink, ...sealed }];
       const entry = {post, op, sealed};
-      try { splitTransactions([entry]); }
-      catch (error) { skipped.push([post.permlink, error.message]); continue; }
+      if (new TextEncoder().encode(JSON.stringify([op])).length > 64000) {
+        skipped.push([post.permlink, "O post cifrado excede o tamanho de uma transação Hive."]);
+        continue;
+      }
       entries.push(entry);
     }
     progress(Math.min(offset + 5, links.length));
   }
-  return {groups:splitTransactions(entries), entries, privateLinks, skipped, memoKey:account.memo_key};
+  return {entries, privateLinks, skipped, memoKey:account.memo_key};
 }
 
 export async function verifyBatchWallet(author, entry) {

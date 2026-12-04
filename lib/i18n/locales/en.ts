@@ -1,5 +1,11 @@
 export const en = {
   privateReader: {
+    comments: "Comments",
+    noComments: "No comments yet.",
+    showReplies: "Show replies",
+    hideReplies: "Hide replies",
+    commentsError: "Could not load comments.",
+    retry: "Retry",
     title: "Private post",
     unlock: "Open with Hive Keychain",
     lock: "Lock post",
