@@ -1,5 +1,5 @@
 "use client";
-import { LOCKED_IMAGE } from "@/lib/hive/privatePost";
+import PrivateCover from "@/components/shared/PrivateCover";
 import { hasPrivateContent, publicPostPreview } from "@/lib/hive/privatePostPreview";
 import { useState, useRef, useMemo, useEffect, lazy, Suspense } from "react";
 import {
@@ -592,7 +592,7 @@ export default function Magazine(props: MagazineProps) {
                 >
                   {hasPrivateContent(post) ? (
                     <a href={`/post/${encodeURIComponent(post.author)}/${encodeURIComponent(post.permlink)}`}>
-                      <Image src={new URL(LOCKED_IMAGE).pathname} alt={post.title} />
+                      <PrivateCover alt={post.title} />
                     </a>
                   ) : !isInitialized ? (
                     <Box

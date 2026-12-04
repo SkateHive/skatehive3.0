@@ -1,3 +1,4 @@
+import PrivateCover from "@/components/shared/PrivateCover";
 import { useTranslations } from "@/lib/i18n/hooks";
 import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
 import {
@@ -117,7 +118,7 @@ const Snap = React.memo(function Snap(props: SnapProps) {
     return (
       <Box p={4}>
         <a href={`/post/${encodeURIComponent(discussion.author)}/${encodeURIComponent(discussion.permlink)}`}>
-          <img src="/images/private-post-noise.png" alt="" width="320" height="168" />
+          <PrivateCover style={{maxWidth:320}} />
           🔒 {t("title")} · @{discussion.author}
         </a>
       </Box>

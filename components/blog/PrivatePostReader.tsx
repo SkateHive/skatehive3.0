@@ -1,5 +1,6 @@
 "use client";
 
+import PrivateCover from "@/components/shared/PrivateCover";
 import { Box, Button, Heading, Image, Stack, Text } from "@chakra-ui/react";
 import type { Discussion } from "@hiveio/dhive";
 import { useEffect, useMemo, useState } from "react";
@@ -7,7 +8,7 @@ import { privatePostHtml } from "@/lib/markdown/privatePostHtml";
 import { useTranslations } from "@/lib/i18n/hooks";
 
 import useEffectiveHiveUser from "@/hooks/useEffectiveHiveUser";
-import { LOCKED_IMAGE, openPost } from "@/lib/hive/privatePost";
+import { openPost } from "@/lib/hive/privatePost";
 import { decryptPostImage, readPrivatePostImages, type PrivatePostImage } from "@/lib/hive/privatePostImages";
 
 import PrivateDiscussion from "./PrivateDiscussion";
@@ -71,7 +72,7 @@ function Reader({ post, canOpen }: { post: Discussion; canOpen: boolean }) {
         </>
       ) : (
         <>
-          <Image src={new URL(LOCKED_IMAGE).pathname} alt="" aspectRatio={1200 / 630} objectFit="cover" />
+          <PrivateCover />
           <Heading>{t("title")}</Heading>
           {canOpen && (
             <Button alignSelf="start" isLoading={busy} onClick={unlock}>{t("unlock")}</Button>
