@@ -33,6 +33,11 @@ export default function PostOwnerMenuItems({
           Edit
         </MenuItem>
       )}
+      {canEdit && (
+        <MenuItem as="a" href={`/private-magposts/index.html?author=${encodeURIComponent(author)}&permlink=${encodeURIComponent(permlink)}`}>
+          Make private
+        </MenuItem>
+      )}
       <MenuItem
         onClick={onDelete}
         bg="background"
