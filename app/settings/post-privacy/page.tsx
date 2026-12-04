@@ -7,10 +7,15 @@ import {
   Button,
   Checkbox,
   Heading,
-  Select,
+  Menu,
+  MenuButton,
+  MenuList,
+  MenuItemOption,
+  MenuOptionGroup,
   Stack,
   Text,
 } from "@chakra-ui/react";
+import { ChevronDownIcon } from "@chakra-ui/icons";
 import { useAioha } from "@aioha/react-ui";
 import { useTranslations } from "@/lib/i18n/hooks";
 import HiveClient from "@/lib/hive/hiveclient";
@@ -216,21 +221,46 @@ function Manager({
       <Heading size="lg">{t("heading")}</Heading>
       <Text>@{author}</Text>
       <Text>{t("history")}</Text>
-      <Select
-        aria-label={t("audience")}
-        value={mode}
-        isDisabled={busy || review}
-        onChange={(e) => {
-          setMode(e.target.value as Audience);
-          setPassword("");
-        }}
-      >
-        {(["memo", "password", "followers"] as const).map((v) => (
-          <option key={v} value={v}>
-            {t(v)}
-          </option>
-        ))}
-      </Select>
+      <Box>
+        <Text id="audience-label" fontFamily="mono" fontSize="sm" mb={1}>
+          {t("audience")}
+        </Text>
+        <Menu matchWidth placement="bottom-start">
+          <MenuButton
+            as={Button}
+            w="full"
+            variant="outline"
+            textAlign="start"
+            fontFamily="mono"
+            color="primary"
+            borderColor="primary"
+            bg="background"
+            rightIcon={<ChevronDownIcon />}
+            _hover={{ bg: "subtle" }}
+            _active={{ bg: "subtle" }}
+            aria-labelledby="audience-label audience-value"
+            isDisabled={busy || review}
+          >
+            <span id="audience-value">{t(mode)}</span>
+          </MenuButton>
+          <MenuList minW={0} bg="background" borderColor="primary" py={1}>
+            <MenuOptionGroup type="radio" value={mode} onChange={value => {
+              if (value !== mode && (value === "memo" || value === "password" || value === "followers")) {
+                setMode(value);
+                setPassword("");
+              }
+            }}>
+              {(["memo", "password", "followers"] as const).map(value => (
+                <MenuItemOption key={value} value={value} fontFamily="mono"
+                  color={mode === value ? "primary" : "text"} bg="background"
+                  _hover={{ bg: "subtle" }} _focus={{ bg: "subtle" }}>
+                  {t(value)}
+                </MenuItemOption>
+              ))}
+            </MenuOptionGroup>
+          </MenuList>
+        </Menu>
+      </Box>
       {mode === "password" && (
         <SharingPassword
           value={password}
