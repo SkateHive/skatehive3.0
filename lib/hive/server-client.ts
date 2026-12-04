@@ -1,16 +1,12 @@
 import { Client, Notifications } from '@hiveio/dhive';
+import { HIVE_NODES } from "@/lib/hive/nodes";
 
 // Server-side Hive client for fetching notifications
 class ServerHiveClient {
     private client: Client;
 
     constructor() {
-        this.client = new Client([
-            'https://api.hive.blog',
-            'https://api.hivekings.com',
-            'https://anyx.io',
-            'https://api.openhive.network'
-        ]);
+        this.client = new Client(HIVE_NODES);
     }
 
     /**
