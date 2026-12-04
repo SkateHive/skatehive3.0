@@ -197,19 +197,10 @@ export default function Magazine(props: MagazineProps) {
   const { tweaks } = usePostProseTweaks();
   const proseStyleVars = useMemo(
     () => {
-      // Start from the shared prose vars, then LOCK the color + font vars
-      // to paper-mode values. The flipbook has a fixed editorial look
-      // (cream paper, dark ink, readable serif) so it must NOT inherit the
-      // user's active Chakra theme or their custom prose tweaks. Font
-      // stack matches the post page's serif preset so long reads feel like
-      // a magazine, not a UI panel.
-      const base = buildProseStyleVars(tweaks);
-      const READABLE_SERIF =
-        "'Iowan Old Style', 'Charter', 'Palatino', 'Palatino Linotype', 'Georgia', 'Times New Roman', serif";
       return {
-        ...base,
-        ["--pp-font" as string]: READABLE_SERIF,
-        ["--pp-heading-font" as string]: READABLE_SERIF,
+        ...buildProseStyleVars(tweaks),
+        "--pp-font": "var(--chakra-fonts-body)",
+        "--pp-heading-font": "var(--chakra-fonts-heading)",
         ["--pp-color" as string]: "#141414",
         ["--pp-accent" as string]: "#8b2828",
         ["--pp-heading-color" as string]: "#0e0d0c",

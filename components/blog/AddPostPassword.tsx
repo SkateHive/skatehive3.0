@@ -8,10 +8,9 @@ import { useTranslations } from "@/lib/i18n/hooks";
 import { getPost } from "@/lib/hive/client-functions";
 import { addPostPassword } from "@/lib/hive/privatePost";
 
-export default function AddPostPassword({post, onSaved}: {post: Discussion; onSaved: (metadata:string) => void}) {
+export default function AddPostPassword({post, onSaved, onCancel}: {post: Discussion; onCancel: () => void; onSaved: (metadata:string) => void}) {
   const {user, aioha} = useAioha();
   const t = useTranslations("passwordAccess");
-  const [editing, setEditing] = useState(false);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -34,11 +33,10 @@ export default function AddPostPassword({post, onSaved}: {post: Discussion; onSa
     } catch (err) { setError(err instanceof Error ? err.message : t("failed")); }
     finally { running.current = false; setBusy(false); }
   }
-  if (!editing) return <Button alignSelf="start" onClick={() => setEditing(true)}>{t("add")}</Button>;
   return <Stack>
     <SharingPassword value={password} onChange={setPassword} disabled={busy} />
     <Button isLoading={busy} isDisabled={password.trim().length < 16} onClick={save}>{t("save")}</Button>
-    <Button isDisabled={busy} onClick={() => { setPassword(""); setEditing(false); setError(""); }}>{t("cancel")}</Button>
+    <Button isDisabled={busy} onClick={onCancel}>{t("cancel")}</Button>
     {error && <Text role="alert">{error}</Text>}
   </Stack>;
 }
