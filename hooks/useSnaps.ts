@@ -3,6 +3,7 @@ import { Discussion } from '@hiveio/dhive';
 import { useState, useEffect, useRef } from 'react';
 import { HIVE_CONFIG } from '@/config/app.config';
 import { fetchWithTimeout, loadWithFallback } from '@/lib/feed/feedApiFallback';
+import { apiChildrenCount } from '@/lib/feed/apiItem';
 
 interface lastContainerInfo {
   permlink: string;
@@ -113,7 +114,7 @@ export const useSnaps = () => {
       total_vote_weight: apiData.total_vote_weight || 0,
       title: '',
       abs_rshares: '',
-      children: apiData.children?.length || 0,
+      children: apiChildrenCount(apiData.children),
       reblogged_by: [],
       replies: [],
       vote_rshares: '',
