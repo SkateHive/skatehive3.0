@@ -8,8 +8,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { HIVE_NODES } from "@/lib/hive/nodes";
 
-
 const FETCH_TIMEOUT = 8_000; // 8s per node
+// Total wall-time cap across all nodes: with six nodes the per-node timeout
+// alone could keep this (billed) function alive ~48 s when every node stalls.
+const TOTAL_BUDGET_MS = 12_000;
 
 export async function POST(request: NextRequest) {
   let body: unknown;
@@ -21,11 +23,17 @@ export async function POST(request: NextRequest) {
 
   const payload = JSON.stringify(body);
   let lastError: string | null = null;
+  const deadline = Date.now() + TOTAL_BUDGET_MS;
 
   for (const node of HIVE_NODES) {
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) {
+      lastError = lastError ?? "total budget exhausted";
+      break;
+    }
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), Math.min(FETCH_TIMEOUT, remaining));
     try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), FETCH_TIMEOUT);
 
       const response = await fetch(node, {
         method: "POST",
@@ -33,8 +41,6 @@ export async function POST(request: NextRequest) {
         body: payload,
         signal: controller.signal,
       });
-
-      clearTimeout(timeout);
 
       // Check content-type before parsing — some nodes return HTML error pages
       const contentType = response.headers.get("content-type") || "";
@@ -53,6 +59,10 @@ export async function POST(request: NextRequest) {
     } catch (err: any) {
       lastError = `${node}: ${err?.name === "AbortError" ? "timeout" : err?.message}`;
       continue;
+    } finally {
+      // Cleared only after the body is read, so a node that sends headers and
+      // then stalls on the body is still cut off by the budget.
+      clearTimeout(timeout);
     }
   }
 
