@@ -3,8 +3,9 @@ import HomePageClient from "./HomePageClient";
 import { APP_CONFIG } from "@/config/app.config";
 import { getInitialFeaturedSpot } from "@/lib/spotmap/featured";
 import { buildMiniAppEmbed } from "@/lib/utils/metadata";
+import { fetchFeedPage } from "@/lib/feed/feedApiFallback";
 
-// Revalidate the SSR'd featured spot every 5 minutes so the first paint
+// Revalidate the SSR'd featured spot and feed every 5 minutes so the first paint
 // stays fresh without making the homepage fully dynamic.
 export const revalidate = 300;
 
@@ -110,7 +111,13 @@ export default async function Home() {
   // Server-side initial spot for the "Discover a spot" sidebar widget
   // so the user doesn't see a skeleton on first paint. The client widget
   // re-fetches with geolocation as soon as it mounts and replaces this.
-  const initialFeaturedSpot = await getInitialFeaturedSpot();
+  // Feed page 1 is fetched in the same ISR generation (at most once per
+  // `revalidate`), so the HTML already has the cards. On a slow or failed API
+  // the client fetches page 1 itself, as before.
+  const [initialFeaturedSpot, initialSnaps] = await Promise.all([
+    getInitialFeaturedSpot(),
+    fetchFeedPage(1, 8_000).catch(() => null),
+  ]);
 
   return (
     <>
@@ -126,7 +133,7 @@ export default async function Home() {
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(navJsonLd) }}
       />
-      <HomePageClient initialFeaturedSpot={initialFeaturedSpot} />
+      <HomePageClient initialFeaturedSpot={initialFeaturedSpot} initialSnaps={initialSnaps} />
     </>
   );
 }
