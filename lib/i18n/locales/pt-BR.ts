@@ -1,5 +1,6 @@
 export const ptBR = {
   privateReader: {
+    encryptPending: "Criptografar pendentes",
     unlockProfile: "Desbloquear perfil privado",
     lockProfile: "Bloquear perfil",
     openedCount: "Publicações abertas:",
