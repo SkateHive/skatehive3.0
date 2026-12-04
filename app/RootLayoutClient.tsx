@@ -31,6 +31,7 @@ const IOSAppBanner = dynamic(() => import("@/components/shared/IOSAppBanner"), {
 const HZCEasterEgg = dynamic(() => import("@/components/shared/HZCEasterEgg"), { ssr: false });
 const WindowDock = dynamic(() => import("@/components/shared/WindowDock"), { ssr: false });
 
+import { PrivateProfileProvider } from "@/contexts/PrivateProfileSession";
 import { LocaleProvider } from "@/contexts/LocaleContext";
 
 export default function RootLayoutClient({ children }: { children: React.ReactNode }) {
@@ -279,7 +280,7 @@ function InnerLayout({
             },
           }}
         >
-          {children}
+          <PrivateProfileProvider>{children}</PrivateProfileProvider>
           {/* isMobile is undefined until the breakpoint resolves; wait for an
               explicit desktop result so the footer never flashes on mobile. */}
           {isMobile === false && !hasInfiniteScroll && <FooterLinks />}

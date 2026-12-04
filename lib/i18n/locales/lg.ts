@@ -1,5 +1,9 @@
 export const lg = {
   privateReader: {
+    unlockProfile: "Ggulawo pulofayiro ey’ekyama",
+    lockProfile: "Siba pulofayiro",
+    openedCount: "Ebiwandiiko ebigguliddwa:",
+
     comments: "Ebirowoozo",
     noComments: "Tewannaba birowoozo.",
     showReplies: "Laga ebyʼokuddamu",

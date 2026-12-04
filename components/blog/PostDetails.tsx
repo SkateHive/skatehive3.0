@@ -72,6 +72,7 @@ import {
 } from "@/lib/prose/proseStyle";
 
 interface PostDetailsProps {
+  privateView?: {title: string; content: React.ReactNode};
   post: Discussion;
   onOpenConversation: () => void;
 }
@@ -151,7 +152,7 @@ function stripDuplicateLeadingTitle(body: string, title: string): string {
 
 export default function PostDetails({
   post,
-  onOpenConversation,
+  onOpenConversation, privateView,
 }: PostDetailsProps) {
   const tPrivate = useTranslations("privateReader");
   const { title, author, body, created } = post;
@@ -304,7 +305,7 @@ export default function PostDetails({
 
   // Edit/delete visibility: the viewer owns the post through Keychain, a
   // stored key, or as the lite author behind a shared-account post.
-  const isAuthor = canEditThisPost;
+  const isAuthor = canEditThisPost && !privateView;
 
   // Post cards link here with ?edit=1. Ownership resolves async (linked
   // identities, soft-post overlay), so wait for it and open the editor once.
@@ -574,7 +575,7 @@ export default function PostDetails({
           lineHeight="1.2"
           mb={2}
         >
-          {title}
+          {privateView?.title ?? title}
         </Text>
 
         {/* Meta layout: stacks at true-mobile widths (<sm), single row at sm+
@@ -913,7 +914,7 @@ export default function PostDetails({
           },
         }}
       >
-        {isEditing ? (
+        {privateView ? privateView.content : isEditing ? (
           <Box>
             <Textarea
               value={editedContent}

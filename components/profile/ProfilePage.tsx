@@ -19,6 +19,7 @@ import VideoPartsView from "./VideoPartsView";
 
 // Import modular components
 // ProfileCoverImage removed - now integrated into ProfileHeaderWrapper
+import PrivateProfileControl from "./PrivateProfileControl";
 import ProfileHeader from "./ProfileHeader";
 import ViewModeSelector from "./ViewModeSelector";
 import MagazineModal from "../shared/MagazineModal";
@@ -945,6 +946,7 @@ const ProfilePage = memo(function ProfilePage({ username }: ProfilePageProps) {
               userbaseUserId={userbaseUser?.id}
             />
 
+            <PrivateProfileControl author={hivePostsHandle} />
             {/* View Mode Selector */}
             <ViewModeSelector
               viewMode={viewMode}
