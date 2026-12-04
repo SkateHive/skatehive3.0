@@ -595,7 +595,7 @@ export default function Magazine(props: MagazineProps) {
                 >
                   {post.opened ? <UnlockedPreview author={post.author} permlink={post.permlink} plain={post.opened} /> : hasPrivateContent(post) ? (
                     <a href={`/post/${encodeURIComponent(post.author)}/${encodeURIComponent(post.permlink)}`}>
-                      <PrivateCover alt={post.title} />
+                      <PrivateCover post={post} alt={post.title} />
                     </a>
                   ) : !isInitialized ? (
                     <Box

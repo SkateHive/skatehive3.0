@@ -201,7 +201,7 @@ export default function RelatedPosts({
                   bg="gray.900"
                   overflow="hidden"
                 >
-                  {hasPrivateContent(source) ? <PrivateCover alt={post.title} style={{position:"absolute",inset:0}} /> : <Image
+                  {hasPrivateContent(source) ? <PrivateCover post={source} alt={post.title} style={{position:"absolute",inset:0}} /> : <Image
                     src={thumbnail}
                     alt={post.title || "Related post"}
                     position="absolute"

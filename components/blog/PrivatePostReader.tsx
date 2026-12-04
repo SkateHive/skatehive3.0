@@ -69,7 +69,7 @@ function Reader({ post, canOpen }: { post: Discussion; canOpen: boolean }) {
         </>
       ) : (
         <>
-          <PrivateCover />
+          <PrivateCover post={post} />
           {canOpen && (
             <Button alignSelf="start" isLoading={busy} onClick={unlock}>
               {t("unlock")}
