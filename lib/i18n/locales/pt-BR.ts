@@ -15,6 +15,7 @@ export const ptBR = {
     failed: "Não foi possível abrir o post. Confira a senha.",
   },
   postPrivacy: {
+    actions: "Opções do post",
     signInFollower: "Entre com a conta Hive aprovada para abrir este post.",
     heading: "Privacidade das publicações",
     advanced: "Opções avançadas",

@@ -15,6 +15,7 @@ export const lg = {
     failed: "Ekiwandiiko tekigguse. Kebera ekigambo ekyama.",
   },
   postPrivacy: {
+    actions: "Ebyokulonda ku kiwandiiko",
     signInFollower: "Yingira n’akawunti ya Hive ekkiriziddwa okusoma ekiwandiiko kino.",
     heading: "Ekyama ky’ebiwandiiko",
     advanced: "Enteekateeka endala",

@@ -22,6 +22,7 @@ import {
   PopoverBody,
   useToast,
   IconButton,
+  Menu, MenuButton, MenuList, MenuItem, Portal,
   HStack,
   Textarea,
   Tooltip,
@@ -38,7 +39,7 @@ import React, {
   useEffect,
 } from "react";
 import { Discussion } from "@hiveio/dhive";
-import { FaHeart, FaRegHeart, FaShareSquare, FaEdit, FaInstagram, FaTrash, FaLock } from "react-icons/fa";
+import { FaHeart, FaRegHeart, FaShareSquare, FaEdit, FaInstagram, FaTrash, FaLock, FaEllipsisH } from "react-icons/fa";
 import { getPostDate } from "@/lib/utils/GetPostDate";
 import { useAioha } from "@aioha/react-ui";
 import useHiveVote from "@/hooks/useHiveVote";
@@ -73,7 +74,7 @@ import {
 } from "@/lib/prose/proseStyle";
 
 interface PostDetailsProps {
-  privateView?: {title: string; content: React.ReactNode};
+  privateView?: {title: string; content: React.ReactNode; accessActions: React.ReactNode};
   post: Discussion;
   onOpenConversation: () => void;
 }
@@ -155,6 +156,7 @@ export default function PostDetails({
   post,
   onOpenConversation, privateView,
 }: PostDetailsProps) {
+  const privacy = useTranslations("postPrivacy");
   const tPrivate = useTranslations("privateReader");
   const { title, author, body, created } = post;
   const safeUser = useMemo(
@@ -568,16 +570,34 @@ export default function PostDetails({
         borderColor="muted"
       >
         {/* Title — leads on both mobile and desktop */}
-        <Text
-          as="h1"
-          fontSize={{ base: "xl", md: "2xl" }}
-          fontWeight="bold"
-          color="colorBackground"
-          lineHeight="1.2"
-          mb={2}
-        >
-          {privateView?.title ?? title}
-        </Text>
+        <Flex align="start" justify="space-between" gap={2}>
+          <Text
+            as="h1"
+            fontSize={{ base: "xl", md: "2xl" }}
+            fontWeight="bold"
+            color="colorBackground"
+            lineHeight="1.2"
+            mb={2}
+          >
+            {privateView?.title ?? title}
+          </Text>
+
+          {(privateView?.accessActions || (isAuthor && !post.parent_author && !softPost?.user)) && (
+            <Menu placement="bottom-end">
+              <MenuButton as={IconButton} aria-label={privacy("actions")} icon={<FaEllipsisH />}
+                size="sm" variant="ghost" color="primary" flexShrink={0} />
+              <Portal>
+                <MenuList bg="background" color="text" borderColor="muted">
+                  {privateView ? privateView.accessActions : (
+                    <MenuItem as="a" bg="background" icon={<FaLock />} href={postPrivacyUrl(author, post.permlink)}>
+                      {tPrivate("encrypt")}
+                    </MenuItem>
+                  )}
+                </MenuList>
+              </Portal>
+            </Menu>
+          )}
+        </Flex>
 
         {/* Meta layout: stacks at true-mobile widths (<sm), single row at sm+
             so the narrow desktop post column still gets a tidy single line. */}
@@ -752,18 +772,6 @@ export default function PostDetails({
                   minW="auto"
                   h="auto"
                   p={1}
-                />
-              )}
-              {isAuthor && !post.parent_author && !softPost?.user && (
-                <IconButton
-                  as="a"
-                  href={postPrivacyUrl(author,post.permlink)}
-                  aria-label={tPrivate("encrypt")}
-                  title={tPrivate("encrypt")}
-                  icon={<FaLock />}
-                  size="sm"
-                  variant="ghost"
-                  color="primary"
                 />
               )}
               {deletion.canDeleteThisPost && (
