@@ -36,7 +36,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { getPayoutValue } from "@/lib/hive/client-functions";
 import { callHiveApi } from "@/lib/hive/client-proxy";
 import { EnhancedMarkdownRenderer } from "@/components/markdown/EnhancedMarkdownRenderer";
-import { getPostDate } from "@/lib/utils/GetPostDate";
+import { formatSnapDate } from "@/lib/utils/GetPostDate";
 import SnapComposer from "./SnapComposer";
 import { UpvoteButton } from "@/components/shared";
 import { ErrorBoundaryWithReport } from "@/components/shared/ErrorBoundary";
@@ -158,7 +158,13 @@ function PublicSnap({
     estimateVoteValue,
   } = useHivePower(effectiveUser || "");
   const { voteWeight: userVoteWeight, disableSlider } = useVoteWeightContext();
-  const commentDate = getPostDate(discussion.created);
+  // null until mount. Home cards come in the ISR HTML, so anything that
+  // depends on the clock or on the viewer (Aioha loads the Keychain user before
+  // hydration) waits for it, or the first client render would not match.
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => setNow(Date.now()), []);
+  const mounted = now !== null;
+  const commentDate = formatSnapDate(discussion.created, now);
   const safeUser = useMemo(
     () => extractSafeUser(discussion.json_metadata),
     [discussion.json_metadata]
@@ -330,7 +336,7 @@ function PublicSnap({
     [discussion.active_votes, effectiveUser, hasSoftVote]
   );
   const [votedOverride, setVotedOverride] = useState(false);
-  const voted = votedOverride || derivedVoted;
+  const voted = mounted && (votedOverride || derivedVoted);
   const { iconState, markJustVoted } = useVoteIconState({
     voted,
     enableTipping: true,
@@ -475,6 +481,7 @@ function PublicSnap({
 
   // Show sponsor CTA if: lite account, viewer has Hive, not own post
   const showSponsorCTA =
+    mounted &&
     !sponsorStatusLoading &&
     isLite &&
     softPost?.user?.id &&
@@ -570,7 +577,7 @@ function PublicSnap({
                   color={"primary"}
                 />
                 <MenuList bg={"background"} color={"primary"}>
-                  {canEditThisPost && (
+                  {mounted && canEditThisPost && (
                     <MenuItem
                       onClick={handleEditClick}
                       bg={"background"}
@@ -580,10 +587,10 @@ function PublicSnap({
                       Edit
                     </MenuItem>
                   )}
-                  {effectiveUser === discussion.author && !safeUser && !softPost?.user && discussion.parent_author === "peak.snaps" && discussion.parent_permlink?.startsWith("snap-container-") && (
+                  {mounted && effectiveUser === discussion.author && !safeUser && !softPost?.user && discussion.parent_author === "peak.snaps" && discussion.parent_permlink?.startsWith("snap-container-") && (
                     <MenuItem as="a" href={postPrivacyUrl(discussion.author,discussion.permlink)}>{privacy("encrypt")}</MenuItem>
                   )}
-                  {deletion.canDeleteThisPost && (
+                  {mounted && deletion.canDeleteThisPost && (
                     <MenuItem
                       onClick={deletion.requestDelete}
                       bg={"background"}
@@ -594,7 +601,7 @@ function PublicSnap({
                       Delete
                     </MenuItem>
                   )}
-                  {isModerator && (
+                  {mounted && isModerator && (
                     <MenuItem
                       onClick={handleOpenIgPreview}
                       bg={"background"}
@@ -906,7 +913,7 @@ function PublicSnap({
         isSaving={isSaving}
       />
 
-      {deletion.canDeleteThisPost && <DeletePostDialog deletion={deletion} />}
+      {mounted && deletion.canDeleteThisPost && <DeletePostDialog deletion={deletion} />}
 
       {/* Sponsorship Modal */}
       {showSponsorCTA && softPost?.user && softPost.user.handle && viewerHiveUsername && (

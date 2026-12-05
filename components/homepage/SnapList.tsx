@@ -67,7 +67,7 @@ export default function SnapList({
   threadComments = false,
 }: SnapListProps) {
   const { comments, loadNextPage, isLoading, hasMore } = data;
-  const [displayedComments, setDisplayedComments] = useState<Discussion[]>([]);
+  const [displayedComments, setDisplayedComments] = useState<Discussion[]>(comments ?? []);
 
   // Get authentication status
   const { canUseAppFeatures } = useEffectiveHiveUser(); // Hive connection (wallet or userbase)
@@ -176,8 +176,9 @@ export default function SnapList({
     });
   }, [displayedComments]);
 
-  // Conditionally render after all hooks have run
-  if (!hasMounted) return null;
+  // Conditionally render after all hooks have run. Server-seeded cards (home
+  // page 1) render on the server; the composer waits for wallet state below.
+  if (!hasMounted && filteredAndSortedComments.length === 0) return null;
 
   return (
     <VStack spacing={1} align="stretch" mx="auto">
@@ -187,7 +188,7 @@ export default function SnapList({
         </Box>
       ) : (
         <>
-          {!hideComposer && (
+          {hasMounted && !hideComposer && (
             <>
               {canUseAppFeatures ? (
                 // User is connected to Hive - show SnapComposer

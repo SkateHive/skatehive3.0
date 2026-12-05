@@ -1,5 +1,6 @@
 import assert from "assert";
 import { parseHiveDate } from "../hiveDate";
+import { formatSnapDate } from "../GetPostDate";
 
 // Zone-less Hive timestamp must be read as UTC regardless of the machine's
 // timezone. The old parser treated it as local time because its timezone
@@ -32,3 +33,13 @@ assert.ok(
 );
 
 console.log("✅ hiveDate tests passed");
+
+// formatSnapDate: absolute UTC date until mount, relative after.
+const created = "2026-12-04T10:00:00";
+assert.strictEqual(formatSnapDate(created, null), "4/12/2026", "no clock before mount");
+assert.strictEqual(formatSnapDate(created, Date.UTC(2026, 11, 4, 10, 12)), "12m");
+assert.strictEqual(formatSnapDate(created, Date.UTC(2026, 11, 4, 13, 0)), "3h");
+assert.strictEqual(formatSnapDate(created, Date.UTC(2026, 11, 6, 10, 0)), "2d");
+assert.strictEqual(formatSnapDate(created, Date.UTC(2026, 11, 4, 10, 0, 30)), "just now");
+assert.strictEqual(formatSnapDate("2026-12-31T23:30:00", null), "31/12/2026", "UTC, not local day");
+console.log("formatSnapDate: ok");

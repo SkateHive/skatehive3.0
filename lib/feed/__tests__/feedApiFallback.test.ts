@@ -3,7 +3,7 @@
  * Run with tsx: npx tsx lib/feed/__tests__/feedApiFallback.test.ts
  */
 import assert from "node:assert";
-import { FEED_API_TIMEOUT_MS, fetchWithTimeout, loadWithFallback } from "../feedApiFallback";
+import { FEED_API_TIMEOUT_MS, fetchFeedPage, fetchWithTimeout, loadWithFallback } from "../feedApiFallback";
 
 // A fetch that never answers on its own, only honors the abort signal: the
 // stand-in for an API stuck for ~50s.
@@ -80,6 +80,20 @@ async function main() {
   );
 
   console.log("feedApiFallback: all tests passed");
+
+  // fetchFeedPage: a 200 without a data array is an error (null), not an empty feed.
+  const realFetch = globalThis.fetch;
+  const answer = (body: unknown) => (async () => new Response(JSON.stringify(body))) as typeof fetch;
+  try {
+    globalThis.fetch = answer({ success: false });
+    assert.strictEqual(await fetchFeedPage(1), null);
+    globalThis.fetch = answer({ data: [] });
+    assert.deepStrictEqual(await fetchFeedPage(1), [], "a real empty page stays empty");
+    globalThis.fetch = answer({ data: [{ author: "a", permlink: "p" }] });
+    assert.strictEqual((await fetchFeedPage(1))![0].permlink, "p");
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 }
 
 // AbortSignal.timeout uses an unref'd timer: without something holding the
