@@ -5,6 +5,7 @@ import PrivateImage from "./PrivateImage";
 import PrivateCover from "@/components/shared/PrivateCover";
 import { hasPrivateContent, publicPostPreview } from "@/lib/hive/privatePostPreview";
 import dynamic from "next/dynamic";
+import NextLink from "next/link";
 import {
   Box,
   Image,
@@ -505,6 +506,7 @@ export default function PostCard({
         <Flex direction="column" flex={1} p={4} minW={0}>
           <Box flex={1} overflow="hidden">
             <Link
+              as={NextLink}
               href={`/post/${author}/${post.permlink}`}
             >
               <Text
@@ -885,6 +887,7 @@ export default function PostCard({
 
             {/* Title Section with border separator */}
             <Link
+              as={NextLink}
               href={`/post/${author}/${post.permlink}`}
               _hover={{ textDecoration: "none" }}
               style={{ display: "block" }}
