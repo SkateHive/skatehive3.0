@@ -266,19 +266,24 @@ export async function GET(
 
     // Art tab only: NFTs are ~0.5 MB and up to 1.2 s from Alchemy, and nothing
     // else in the wallet reads them, so the main response leaves them out.
-    // The tab shows Gnars (Base) only, so Alchemy's Base NFTs are enough and
-    // KeepKey is skipped.
+    // Same sources as before (KeepKey NFTs, e.g. mainnet Gnars, plus Alchemy
+    // Base); cached only when both answered.
     if (request.nextUrl.searchParams.get("only") === "nfts") {
-      if (!alchemyApiKey) {
-        console.warn('[Portfolio API] NEXT_PUBLIC_ALCHEMY_KEY not found in env');
-        return NextResponse.json({ nfts: [] }); // same as before: no key, no Base NFTs
-      }
-      const baseNFTs = await fetchAlchemyNFTs(address, alchemyApiKey);
-      if (!baseNFTs) {
-        return NextResponse.json({ message: "NFT lookup failed" }, { status: 502 });
-      }
-      // Alchemy NFTs carry their value in ETH already; no ETH price needed.
-      return NextResponse.json({ nfts: transformNfts(baseNFTs, 0) }, { headers: CACHE_HEADERS });
+      if (!alchemyApiKey) console.warn('[Portfolio API] NEXT_PUBLIC_ALCHEMY_KEY not found in env');
+      const [keepkey, baseNFTs, coingeckoEthPriceUsd] = await Promise.all([
+        fetchKeepKeyPortfolio(address),
+        alchemyApiKey ? fetchAlchemyNFTs(address, alchemyApiKey) : Promise.resolve(null),
+        fetchCoinGeckoEthPriceUsd(),
+      ]);
+      const ethPrice = resolveEthPriceUsd({
+        coingeckoUsd: coingeckoEthPriceUsd,
+        upstreamUsd: upstreamEthPriceUsd(upstreamTokens(keepkey.rawData)),
+      });
+      const rawNfts = Array.isArray(keepkey.rawData.nfts) ? keepkey.rawData.nfts : [];
+      return NextResponse.json(
+        { nfts: transformNfts([...rawNfts, ...(baseNFTs ?? [])], ethPrice.priceUsd ?? 0) },
+        { headers: keepkey.ok && baseNFTs ? CACHE_HEADERS : undefined },
+      );
     }
 
     const keepkeyPromise = fetchKeepKeyPortfolio(address);

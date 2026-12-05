@@ -26,11 +26,13 @@ export const COINGECKO_MAX_PER_CHAIN = 20;
 /** Below this many whole tokens a holding is dust whatever its price. */
 const DUST_BALANCE = 1e-6;
 
-// Only a URL in the symbol/name: the one signal real tokens never carry.
-// Words like "reward" or non-ASCII tickers (USD₮0, Arbitrum's official USDT)
-// are not spam.
-const SPAM_PATTERN =
-  /https?:|www\.|t\.me\/|\.(com|io|xyz|org|net|app|finance|site|online|top|live|vip|cc|gg)\b/i;
+// Spam advertises a link: an explicit URL, or a claim-style call to action
+// next to a domain ("Visit usdc-bonus.com to claim"). A bare domain is not
+// enough (YFI's on-chain name is "yearn.finance"), nor are words like
+// "reward" or non-ASCII tickers (USD₮0, Arbitrum's official USDT).
+const LINK_PATTERN = /https?:|www\.|t\.me\//i;
+const CALL_TO_ACTION = /\b(claim|visit|redeem|airdrop)\b/i;
+const DOMAIN = /\.[a-z]{2,}\b/i;
 
 export interface PricingCandidate {
   address: string; // lowercase contract
@@ -41,7 +43,8 @@ export interface PricingCandidate {
 }
 
 export function isSpamToken(t: Pick<PricingCandidate, "symbol" | "name">): boolean {
-  return SPAM_PATTERN.test(`${t.symbol} ${t.name}`);
+  const text = `${t.symbol} ${t.name}`;
+  return LINK_PATTERN.test(text) || (CALL_TO_ACTION.test(text) && DOMAIN.test(text));
 }
 
 /**

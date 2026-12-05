@@ -22,6 +22,8 @@ assert.equal(isSpamToken({ symbol: "USDC", name: "USD Coin" }), false);
 assert.equal(isSpamToken({ symbol: "USD₮0", name: "USD₮0" }), false); // official Arbitrum USDT
 assert.equal(isSpamToken({ symbol: "stETH", name: "Liquid staked Ether 2.0" }), false);
 assert.equal(isSpamToken({ symbol: "GIFT", name: "Reward Bonus Token" }), false);
+assert.equal(isSpamToken({ symbol: "YFI", name: "yearn.finance" }), false);
+assert.equal(isSpamToken({ symbol: "CLAIM", name: "Claim Token" }), false);
 assert.equal(isSpamToken({ symbol: "USDC", name: "Claim at usdc-bonus.com" }), true);
 assert.equal(isSpamToken({ symbol: "Visit https://eth-drop.xyz", name: "x" }), true);
 assert.equal(isSpamToken({ symbol: "X", name: "join t.me/airdrop" }), true);
