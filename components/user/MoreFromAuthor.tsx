@@ -34,14 +34,21 @@ export default function MoreFromAuthor({ author, limit = 6 }: MoreFromAuthorProp
   useEffect(() => {
     const el = anchorRef.current;
     if (!el || isNear) return;
+    // Grid images have no height until they load, so the anchor starts in
+    // view; only load if it is still near after the grid has had time to grow.
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((e) => e.isIntersecting)) setIsNear(true);
+      ([entry]) => {
+        clearTimeout(timer);
+        if (entry?.isIntersecting) timer = setTimeout(() => setIsNear(true), 1500);
       },
       { rootMargin: "400px" }
     );
     observer.observe(el);
-    return () => observer.disconnect();
+    return () => {
+      clearTimeout(timer);
+      observer.disconnect();
+    };
   }, [isNear]);
 
   useEffect(() => {
