@@ -110,6 +110,7 @@ export async function migrateOne({
   rpc,
   dhive,
   previousBlock,
+  pendingOnly = false,
   assertActive,
 }) {
   if (
@@ -120,6 +121,7 @@ export async function migrateOne({
   const post = await loadMigrationPost(author, permlink, rpc);
   const encrypted =
     isPrivatePost(post.json_metadata) || post.body.startsWith(PREFIX);
+  if (pendingOnly && encrypted) return previousBlock;
   const meta = JSON.parse(post.json_metadata || "{}");
   if (encrypted && meta.encrypted?.keys?.[author]) {
     const existing = Object.keys(meta.encrypted.keys).sort();
