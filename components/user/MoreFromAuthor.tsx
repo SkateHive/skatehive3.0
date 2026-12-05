@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Box,
   Heading,
@@ -27,11 +27,28 @@ interface MoreFromAuthorProps {
 export default function MoreFromAuthor({ author, limit = 6 }: MoreFromAuthorProps) {
   const [posts, setPosts] = useState<Discussion[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  // It sits below the infinite snaps grid, so fetch only when scrolled near it.
+  const [isNear, setIsNear] = useState(false);
+  const anchorRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
+    const el = anchorRef.current;
+    if (!el || isNear) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) setIsNear(true);
+      },
+      { rootMargin: "400px" }
+    );
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [isNear]);
+
+  useEffect(() => {
+    if (!isNear) return;
     loadAuthorPosts();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [author]);
+  }, [author, isNear]);
 
   const loadAuthorPosts = async () => {
     if (!author) {
@@ -55,6 +72,8 @@ export default function MoreFromAuthor({ author, limit = 6 }: MoreFromAuthorProp
       setIsLoading(false);
     }
   };
+
+  if (!isNear) return <Box ref={anchorRef} minH="1px" />;
 
   if (isLoading) {
     return (

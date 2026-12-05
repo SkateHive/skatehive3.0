@@ -42,6 +42,8 @@ import { useTranslations } from "@/lib/i18n/hooks";
 import { useUserbaseAuth } from "@/contexts/UserbaseAuthContext";
 import { Discussion } from "@hiveio/dhive";
 import MoreFromAuthor from "@/components/user/MoreFromAuthor";
+import { prefetchUserSnaps } from "@/lib/profile/userSnapsFeed";
+import { validateHiveUsernameFormat } from "@/lib/utils/hiveAccountUtils";
 
 // Memoized SnapsGrid to prevent unnecessary re-renders
 const MemoizedSnapsGrid = memo(function MemoizedSnapsGrid({
@@ -351,8 +353,8 @@ const ContentViewsWithData = memo(function ContentViewsWithData({
   closeMagazine: () => void;
 }) {
   useProfileDebug("ContentViewsWithData");
-  // Fetch Hive posts only when on a tab that needs them
-  const needsHivePosts = viewMode !== "casts";
+  // Fetch Hive posts only on the tabs that show them (not snaps, videoparts, casts)
+  const needsHivePosts = ["grid", "list", "magazine"].includes(viewMode);
   const {
     posts: hivePosts,
     fetchPosts: fetchHivePosts,
@@ -558,6 +560,14 @@ const ProfilePage = memo(function ProfilePage({ username }: ProfilePageProps) {
   const { viewMode, handleViewModeChange, closeMagazine } = useViewMode();
 
   const isMobile = useIsMobile();
+
+  // The URL already names the Hive account, so start the snaps request now
+  // instead of after get_accounts resolves and the grid mounts.
+  useEffect(() => {
+    if (viewMode !== "snaps" || isEvmAddress) return;
+    if (validateHiveUsernameFormat(username).isValid) prefetchUserSnaps(username);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [username]);
 
   // Debounce timer ref for view mode changes
   const viewModeTimer = useRef<NodeJS.Timeout | null>(null);
