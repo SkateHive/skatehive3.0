@@ -9,6 +9,9 @@ import {
   SORT_GROUPS,
   getSortConfig,
   isCheckSort,
+  rankSkaters,
+  summarizeLeaderboard,
+  LEADERBOARD_ROWS,
   type SortOption,
 } from "../sortOptions";
 import { SkaterData } from "@/types/leaderboard";
@@ -150,6 +153,60 @@ it("missing witness counts the skaters who have not voted", () => {
 
 it("last updated reports no coverage - it ranks everyone", () => {
   assert.strictEqual(getSortConfig("last_updated").coverage, "none");
+});
+
+// 400 skaters with small value ranges, so every sort has ties at the cut.
+function crowd(): SkaterData[] {
+  let seed = 7;
+  const rand = (n: number) => {
+    seed = (seed * 1103515245 + 12345) % 2147483648;
+    return seed % n;
+  };
+  return Array.from({ length: 400 }, (_, i) =>
+    skater({
+      id: i,
+      hive_author: `skater${i}`,
+      points: rand(5),
+      hp_balance: rand(4),
+      max_voting_power_usd: rand(3),
+      posts_score: rand(6),
+      skatehive_nft_balance: rand(30) === 0 ? 1 : 0,
+      gnars_votes: rand(3),
+      giveth_donations_usd: rand(10) === 0 ? rand(50) : 0,
+      hive_balance: rand(4),
+      gnars_balance: rand(20) === 0 ? 2 : 0,
+      eth_address: rand(3) === 0 ? "0x" + "1".repeat(40) : ETH_ADDRESSES.ZERO,
+      // The API sends null for some donors.
+      has_voted_in_witness: rand(3) === 0 ? (null as unknown as boolean) : rand(2) === 0,
+      last_updated: `2026-09-${String(1 + rand(9)).padStart(2, "0")}T00:00:00.000`,
+    })
+  );
+}
+
+it("the shipped rows rank every sort exactly like the full list", () => {
+  const all = crowd();
+  const { rows } = summarizeLeaderboard(all);
+  assert.ok(rows.length < all.length, "rows should be a subset");
+  for (const option of SORT_OPTIONS) {
+    const full = rankSkaters(all, option.value).map((s) => s.id);
+    const shipped = rankSkaters(rows, option.value).map((s) => s.id);
+    assert.deepStrictEqual(shipped, full, `${option.value} ranks differently`);
+  }
+});
+
+it("rankSkaters caps at the table size and drops zero values", () => {
+  const all = crowd();
+  assert.strictEqual(rankSkaters(all, "points").length, LEADERBOARD_ROWS);
+  assert.ok(rankSkaters(all, "nfts").every((s) => s.skatehive_nft_balance > 0));
+});
+
+it("stats count the full list, not the shipped rows", () => {
+  const all = crowd();
+  const { stats } = summarizeLeaderboard(all);
+  assert.strictEqual(stats.total, all.length);
+  assert.strictEqual(stats.scored, all.filter((s) => s.points > 0).length);
+  assert.strictEqual(stats.coverage.witness, all.filter((s) => !s.has_voted_in_witness).length);
+  assert.strictEqual(stats.coverage.last_updated, undefined);
 });
 
 (async () => {
