@@ -33,14 +33,27 @@ export function parseUserSnapsPage(data: any): { items: Discussion[]; hasNext: b
   return { items, hasNext };
 }
 
-/** True for a snap: a reply to a peak.snaps container, not a blog post. */
-export function isSnap(post: { parent_author?: string }): boolean {
-  return post.parent_author === HIVE_CONFIG.THREADS.AUTHOR;
+/**
+ * True for a Skatehive snap: a reply to a peak.snaps container tagged with the
+ * community. peak.snaps is shared with PeakD, so the container alone is not enough.
+ */
+export function isSnap(post: { parent_author?: string; json_metadata?: unknown }): boolean {
+  if (post.parent_author !== HIVE_CONFIG.THREADS.AUTHOR) return false;
+  let meta: any = post.json_metadata;
+  if (typeof meta === "string") {
+    try {
+      meta = JSON.parse(meta);
+    } catch {
+      return false;
+    }
+  }
+  return Array.isArray(meta?.tags) && meta.tags.includes(HIVE_CONFIG.COMMUNITY_TAG);
 }
 
-// Page 1 requested before the profile resolves, so the snaps grid does not
-// wait for get_accounts. Each entry is used once.
-const prefetched = new Map<string, Promise<any>>();
+// Page 1 requests, shared by the early prefetch and the grid so neither fires a
+// duplicate. Short-lived so a later visit to the profile sees new snaps.
+export const PAGE1_TTL_MS = 10_000;
+const page1 = new Map<string, { promise: Promise<any>; at: number }>();
 
 const fetchPage = (username: string, page: number) =>
   fetch(userSnapsUrl(username, page)).then((res) => {
@@ -48,20 +61,33 @@ const fetchPage = (username: string, page: number) =>
     return res.json();
   });
 
-export function prefetchUserSnaps(username: string): void {
-  const key = username.toLowerCase();
-  if (prefetched.has(key)) return;
-  const promise = fetchPage(key, 1);
-  promise.catch(() => {}); // the consumer sees the error; avoid an unhandled rejection
-  prefetched.set(key, promise);
+function freshPage1(key: string, now: number) {
+  const hit = page1.get(key);
+  if (hit && now - hit.at < PAGE1_TTL_MS) return hit.promise;
+  page1.delete(key);
+  return undefined;
 }
 
-export function fetchUserSnapsPage(username: string, page: number): Promise<any> {
+function requestPage1(key: string, now: number): Promise<any> {
+  const promise = fetchPage(key, 1);
+  promise.catch(() => page1.delete(key)); // a failed request is not reused
+  page1.set(key, { promise, at: now });
+  return promise;
+}
+
+/** Starts page 1 early unless a fresh or in-flight request already exists. */
+export function prefetchUserSnaps(username: string, now = Date.now()): void {
   const key = username.toLowerCase();
-  const hit = page === 1 ? prefetched.get(key) : undefined;
-  if (hit) {
-    prefetched.delete(key);
-    return hit;
-  }
-  return fetchPage(key, page);
+  if (!freshPage1(key, now)) requestPage1(key, now);
+}
+
+export function fetchUserSnapsPage(username: string, page: number, now = Date.now()): Promise<any> {
+  const key = username.toLowerCase();
+  if (page !== 1) return fetchPage(key, page);
+  return freshPage1(key, now) ?? requestPage1(key, now);
+}
+
+/** Drops page 1 for a profile, e.g. when its page unmounts. */
+export function clearUserSnapsPrefetch(username: string): void {
+  page1.delete(username.toLowerCase());
 }

@@ -9,6 +9,8 @@ import {
   isSnap,
   prefetchUserSnaps,
   fetchUserSnapsPage,
+  clearUserSnapsPrefetch,
+  PAGE1_TTL_MS,
 } from "../userSnapsFeed";
 
 assert.strictEqual(
@@ -35,23 +37,52 @@ assert.strictEqual(page.hasNext, true);
 assert.strictEqual(parseUserSnapsPage({ data: [{ permlink: "p" }] })!.hasNext, false);
 assert.strictEqual(parseUserSnapsPage({ nope: 1 }), null);
 
-assert.strictEqual(isSnap({ parent_author: "peak.snaps" }), true);
-assert.strictEqual(isSnap({ parent_author: "" }), false);
+const tagged = JSON.stringify({ tags: ["hive-173115", "skate"] });
+assert.strictEqual(isSnap({ parent_author: "peak.snaps", json_metadata: tagged }), true);
+assert.strictEqual(isSnap({ parent_author: "peak.snaps", json_metadata: { tags: ["hive-173115"] } }), true);
+// peak.snaps is shared with PeakD: no community tag, not ours.
+assert.strictEqual(isSnap({ parent_author: "peak.snaps", json_metadata: '{"tags":["peakd"]}' }), false);
+assert.strictEqual(isSnap({ parent_author: "peak.snaps", json_metadata: "not json" }), false);
+assert.strictEqual(isSnap({ parent_author: "", json_metadata: tagged }), false);
 
-// Prefetch is consumed once by page 1; later calls fetch again.
 (async () => {
   const urls: string[] = [];
+  let fail = false;
   (globalThis as any).fetch = async (url: string) => {
     urls.push(url);
+    if (fail) return { ok: false, status: 500, json: async () => ({}) };
     return { ok: true, json: async () => ({ data: [], n: urls.length }) };
   };
-  prefetchUserSnaps("Bob");
-  prefetchUserSnaps("bob"); // same key, no second request
+  const t = 1_000_000;
+
+  // Prefetch, then the grid reuses it; a second prefetch does not refire.
+  prefetchUserSnaps("Bob", t);
+  prefetchUserSnaps("bob", t + 1);
   assert.strictEqual(urls.length, 1);
-  assert.strictEqual((await fetchUserSnapsPage("bob", 1)).n, 1);
-  assert.strictEqual((await fetchUserSnapsPage("bob", 1)).n, 2);
-  await fetchUserSnapsPage("bob", 2);
-  assert.ok(urls[2].endsWith("page=2"));
+  assert.strictEqual((await fetchUserSnapsPage("bob", 1, t + 2)).n, 1);
+
+  // Grid first (account cached in localStorage): the prefetch must not refire.
+  await fetchUserSnapsPage("carol", 1, t);
+  prefetchUserSnaps("carol", t + 5);
+  assert.strictEqual(urls.length, 2);
+
+  // Past the TTL, page 1 is fetched again so new snaps show up.
+  assert.strictEqual((await fetchUserSnapsPage("bob", 1, t + PAGE1_TTL_MS + 1)).n, 3);
+
+  // Leaving the profile drops it; coming back fetches fresh.
+  clearUserSnapsPrefetch("bob");
+  assert.strictEqual((await fetchUserSnapsPage("bob", 1, t + PAGE1_TTL_MS + 2)).n, 4);
+
+  // Other pages are never cached.
+  await fetchUserSnapsPage("bob", 2, t);
+  assert.ok(urls[4].endsWith("page=2"));
+
+  // A failed request is not reused.
+  fail = true;
+  await assert.rejects(fetchUserSnapsPage("dave", 1, t));
+  fail = false;
+  assert.strictEqual((await fetchUserSnapsPage("dave", 1, t + 1)).n, 7);
+
   console.log("userSnapsFeed tests passed");
 })().catch((e) => {
   console.error(e);

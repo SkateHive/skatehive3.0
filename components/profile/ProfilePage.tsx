@@ -42,7 +42,7 @@ import { useTranslations } from "@/lib/i18n/hooks";
 import { useUserbaseAuth } from "@/contexts/UserbaseAuthContext";
 import { Discussion } from "@hiveio/dhive";
 import MoreFromAuthor from "@/components/user/MoreFromAuthor";
-import { prefetchUserSnaps } from "@/lib/profile/userSnapsFeed";
+import { clearUserSnapsPrefetch, prefetchUserSnaps } from "@/lib/profile/userSnapsFeed";
 import { validateHiveUsernameFormat } from "@/lib/utils/hiveAccountUtils";
 
 // Memoized SnapsGrid to prevent unnecessary re-renders
@@ -566,6 +566,7 @@ const ProfilePage = memo(function ProfilePage({ username }: ProfilePageProps) {
   useEffect(() => {
     if (viewMode !== "snaps" || isEvmAddress) return;
     if (validateHiveUsernameFormat(username).isValid) prefetchUserSnaps(username);
+    return () => clearUserSnapsPrefetch(username);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [username]);
 
