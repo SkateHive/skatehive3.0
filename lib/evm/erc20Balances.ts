@@ -1,4 +1,5 @@
 import { formatUnits, type Address } from "viem";
+import { COINGECKO_BATCH } from "./tokenPricing";
 
 /**
  * ERC-20 balances straight from the chain (Alchemy), for the same three
@@ -12,8 +13,8 @@ import { formatUnits, type Address } from "viem";
  *
  * Contract: one result per chain. `ok: false` means the lookup FAILED — the
  * caller must keep whatever the upstream had for that chain and must not
- * treat it as "no tokens". Tokens without a price come back with price 0 so
- * the client's Hide Dust filter hides them like any other unpriced token.
+ * treat it as "no tokens". Tokens come back with price 0; the route prices
+ * them (upstream, then CoinGecko via fetchTokenPricesUsd).
  */
 
 export type Erc20Network = "arbitrum" | "base" | "ethereum";
@@ -46,9 +47,6 @@ const erc20Chains = [
   { chainId: 42161, network: "arbitrum" as const, alchemySubdomain: "arb-mainnet", coingeckoPlatform: "arbitrum-one" },
 ] as const;
 
-/** Lido stETH tracks ETH ~1:1; used ONLY when CoinGecko has no price for it. */
-const STETH_MAINNET = "0xae7ab96520de3a18e5e111b5eaab095312d7fe84";
-
 const ZERO_32 = "0x" + "0".repeat(64);
 
 async function rpc<T>(url: string, body: unknown): Promise<T> {
@@ -66,14 +64,20 @@ async function rpc<T>(url: string, body: unknown): Promise<T> {
 interface TokenBalanceEntry { contractAddress: string; tokenBalance: string | null; error?: string | null }
 interface TokenMetadata { symbol?: string | null; name?: string | null; decimals?: number | null; logo?: string | null }
 
-async function fetchTokenPricesUsd(platform: string, addresses: string[]): Promise<Record<string, number>> {
+/**
+ * CoinGecko USD prices for the given contracts (see lib/evm/tokenPricing.ts
+ * for which ones are worth asking). Batches run in parallel. Free tier; a
+ * failed batch just leaves those tokens to the caller's fallbacks.
+ */
+export async function fetchTokenPricesUsd(chainId: number, addresses: string[]): Promise<Record<string, number>> {
+  const platform = erc20Chains.find((c) => c.chainId === chainId)?.coingeckoPlatform;
   const out: Record<string, number> = {};
+  if (!platform) return out;
   // Small batches: one bad/unknown contract in a long list makes CoinGecko
-  // answer 400 for the whole request. Free tier; on failure the caller falls
-  // back to the upstream price, then to USD 0 (hidden by the dust filter).
-  const CHUNK = 10;
-  for (let i = 0; i < addresses.length; i += CHUNK) {
-    const chunk = addresses.slice(i, i + CHUNK);
+  // answer 400 for the whole request.
+  const batches: string[][] = [];
+  for (let i = 0; i < addresses.length; i += COINGECKO_BATCH) batches.push(addresses.slice(i, i + COINGECKO_BATCH));
+  await Promise.all(batches.map(async (chunk, b) => {
     try {
       const url = `https://api.coingecko.com/api/v3/simple/token_price/${platform}?contract_addresses=${chunk.join(",")}&vs_currencies=usd`;
       const res = await fetch(url, { headers: { accept: "application/json" }, next: { revalidate: 60 } });
@@ -83,19 +87,16 @@ async function fetchTokenPricesUsd(platform: string, addresses: string[]): Promi
         if (typeof v?.usd === "number" && v.usd > 0) out[addr.toLowerCase()] = v.usd;
       }
     } catch (error) {
-      console.warn(`[Portfolio API] CoinGecko token prices failed on ${platform} (batch ${i / CHUNK + 1}):`, error instanceof Error ? error.message : error);
+      console.warn(`[Portfolio API] CoinGecko token prices failed on ${platform} (batch ${b + 1}):`, error instanceof Error ? error.message : error);
     }
-  }
+  }));
   return out;
 }
 
-/**
- * @param ethPriceUsd used only for the explicit stETH≈ETH fallback.
- */
+/** Balances and metadata only; prices start at 0 and are filled by the caller. */
 export async function fetchErc20Balances(
   address: Address,
   alchemyApiKey: string | undefined,
-  ethPriceUsd: number,
 ): Promise<Erc20ChainResult[]> {
   if (!alchemyApiKey) {
     console.error("[Portfolio API] No Alchemy key — ERC-20 on-chain lookup skipped, upstream only");
@@ -103,7 +104,7 @@ export async function fetchErc20Balances(
   }
 
   return Promise.all(
-    erc20Chains.map(async ({ chainId, network, alchemySubdomain, coingeckoPlatform }): Promise<Erc20ChainResult> => {
+    erc20Chains.map(async ({ chainId, network, alchemySubdomain }): Promise<Erc20ChainResult> => {
       const url = `https://${alchemySubdomain}.g.alchemy.com/v2/${alchemyApiKey}`;
       try {
         // 1) balances (paginated)
@@ -130,10 +131,6 @@ export async function fetchErc20Balances(
         const metaById = new Map<number, TokenMetadata>();
         for (const m of Array.isArray(metaRes) ? metaRes : []) if (m.result) metaById.set(m.id, m.result);
 
-        // 3) prices
-        const addrs = nonZero.map((e) => e.contractAddress.toLowerCase());
-        const prices = await fetchTokenPricesUsd(coingeckoPlatform, addrs);
-
         const tokens: Erc20Balance[] = [];
         nonZero.forEach((e, i) => {
           const meta = metaById.get(i);
@@ -141,19 +138,13 @@ export async function fetchErc20Balances(
           const contract = e.contractAddress.toLowerCase();
           const raw = BigInt(e.tokenBalance as string);
           const balance = Number(formatUnits(raw, decimals));
-          let price = prices[contract] ?? 0;
-          if (price === 0 && chainId === 1 && contract === STETH_MAINNET && ethPriceUsd > 0) {
-            // EXPLICIT approximation: stETH ≈ ETH (Lido rebasing token, trades
-            // within ~0.5% of ETH). Only used when CoinGecko gave no price.
-            price = ethPriceUsd;
-          }
           // Names/symbols are untrusted on-chain strings (spam tokens embed
           // URLs). They are rendered as plain text only — never as links.
           const symbol = (meta?.symbol || "UNKNOWN").slice(0, 32);
           const name = (meta?.name || symbol).slice(0, 80);
           tokens.push({
             chainId, network, address: contract, symbol, name, decimals,
-            balance, balanceRaw: raw.toString(), price, balanceUSD: balance * price,
+            balance, balanceRaw: raw.toString(), price: 0, balanceUSD: 0,
             logo: meta?.logo ?? undefined,
           });
         });

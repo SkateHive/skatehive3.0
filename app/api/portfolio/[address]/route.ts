@@ -5,7 +5,12 @@ import {
   fetchNativeEthBalances,
   type NativeEthBalance,
 } from "@/lib/evm/nativeEthBalances";
-import { fetchErc20Balances, type Erc20Balance } from "@/lib/evm/erc20Balances";
+import {
+  fetchErc20Balances,
+  fetchTokenPricesUsd,
+  type Erc20Balance,
+} from "@/lib/evm/erc20Balances";
+import { pickContractsToPrice, resolveTokenPrice } from "@/lib/evm/tokenPricing";
 import { fetchDefiPositions } from "@/lib/evm/defiPositions";
 import {
   fetchCoinGeckoEthPriceUsd,
@@ -61,15 +66,15 @@ function isSupportedNativeEthToken(token: {
   );
 }
 
-// Fetch NFTs from Alchemy API (Base chain only)
-async function fetchAlchemyNFTs(address: string, apiKey: string) {
+// Fetch NFTs from Alchemy API (Base chain only). null = the lookup failed.
+async function fetchAlchemyNFTs(address: string, apiKey: string): Promise<any[] | null> {
   try {
     const url = `https://base-mainnet.g.alchemy.com/nft/v3/${apiKey}/getNFTsForOwner?owner=${address}&withMetadata=true&pageSize=100`;
     const response = await fetch(url);
     
     if (!response.ok) {
       console.error(`Alchemy API error: ${response.status}`);
-      return [];
+      return null;
     }
 
     const data = await response.json();
@@ -114,8 +119,125 @@ async function fetchAlchemyNFTs(address: string, apiKey: string) {
     });
   } catch (error) {
     console.error('Error fetching Base NFTs from Alchemy:', error);
-    return [];
+    return null;
   }
+}
+
+// Same pattern as skatehive-api's src/lib/cdn-cache.ts. The response is
+// public on-chain data keyed by the address in the URL, and the route reads no
+// cookie or auth header. stale-while-revalidate costs one run per 60 s window,
+// the same as a miss, so it does not add function executions.
+const CDN_CACHE = "s-maxage=60, stale-while-revalidate=300";
+const CACHE_HEADERS = {
+  "Cache-Control": "public, max-age=0, must-revalidate",
+  "CDN-Cache-Control": CDN_CACHE,
+  "Vercel-CDN-Cache-Control": CDN_CACHE,
+};
+
+// KeepKey/Zapper: tokens on other chains, prices, NFTs. `ok: false` keeps the
+// degraded answer out of the CDN cache.
+async function fetchKeepKeyPortfolio(address: string) {
+  try {
+    const response = await fetch(`https://api.keepkey.info/api/v1/zapper/portfolio/${address}`, {
+      headers: {
+        'Accept': 'application/json',
+        'User-Agent': 'Mozilla/5.0 (compatible; SkateHive/1.0)'
+      }
+    });
+
+    if (!response.ok) {
+      throw new Error(`API responded with status ${response.status}`);
+    }
+
+    const contentType = response.headers.get('content-type');
+    if (!contentType || !contentType.includes('application/json')) {
+      throw new Error('API did not return JSON data');
+    }
+
+    const data: unknown = await response.json();
+    const rawData = data && typeof data === "object" && !Array.isArray(data)
+      ? (data as Record<string, unknown>)
+      : {};
+    return { ok: true, rawData };
+  } catch (error) {
+    console.error("[Portfolio API] KeepKey lookup failed:", error);
+    return { ok: false, rawData: {} as Record<string, unknown> };
+  }
+}
+
+function normalizeNetworkName(raw: unknown): string {
+  const n = String(raw ?? "").toLowerCase();
+  if (n === "eth" || n === "mainnet" || n.includes("ethereum")) return "ethereum";
+  if (n.includes("arbitrum")) return "arbitrum";
+  if (n.includes("base")) return "base";
+  return n;
+}
+
+function upstreamTokens(rawData: Record<string, unknown>): any[] {
+  const rawBalances = Array.isArray(rawData.balances) ? rawData.balances : [];
+  const rawTokens = Array.isArray(rawData.tokens) ? rawData.tokens : [];
+  return [...rawBalances, ...rawTokens];
+}
+
+function upstreamEthPriceUsd(combinedTokens: any[]): number | null {
+  const price = combinedTokens.reduce((price: number, token: any) => {
+    if (price > 0) return price;
+    const symbol = (token.symbol || token.ticker || "").toLowerCase();
+    const tokenPrice = Number(token.priceUsd ?? token.price ?? 0);
+    return symbol === "eth" && tokenPrice > 0 ? tokenPrice : 0;
+  }, 0);
+  return price > 0 ? price : null;
+}
+
+// Merge KeepKey NFTs with Alchemy Base NFTs
+function transformNfts(allNfts: any[], ethPriceUsd: number) {
+  return allNfts.map((nft: any) => {
+    // Alchemy NFTs are already shaped as { token: { medias, ... } }
+    // KeepKey NFTs may have medias at root or inside token
+    const medias: { url: string }[] =
+      nft.token?.medias ||
+      nft.medias ||
+      (nft.image?.cachedUrl ? [{ url: nft.image.cachedUrl }] : []) ||
+      [];
+
+    const estimatedUsd = Number(nft.estimatedValue?.valueUsd ?? 0);
+    const estimatedEthFromToken = Number(nft.token?.estimatedValueEth ?? 0);
+    const estimatedEth = estimatedUsd > 0 && ethPriceUsd > 0 
+      ? estimatedUsd / ethPriceUsd 
+      : estimatedEthFromToken;
+    const estimatedEthString = estimatedEth.toString();
+
+    const collectionSrc = nft.collection || nft.token?.collection || {};
+    const floorEth = nft.token?.collection?.floorPriceEth || collectionSrc.floorPriceEth || estimatedEthString;
+
+    // Normalize raw network strings → simple lowercase names Zapper/OpenSea understand
+    const rawNetwork = collectionSrc.network || nft.token?.collection?.network || "";
+    const normalizeNetwork = (raw: string) => {
+      const n = raw.toLowerCase();
+      if (n.includes("base")) return "base";
+      if (n.includes("arbitrum")) return "arbitrum";
+      if (n.includes("optimism")) return "optimism";
+      if (n.includes("polygon")) return "polygon";
+      if (n.includes("ethereum") || n.includes("eth")) return "ethereum";
+      return raw.toLowerCase();
+    };
+
+    return {
+      tokenId: nft.tokenId,
+      rarityRank: nft.rarityRank,
+      token: {
+        name: nft.token?.name || nft.name || "",
+        medias,
+        estimatedValueEth: estimatedEthString,
+        collection: {
+          name: collectionSrc.name || nft.token?.collection?.name || "Unknown Collection",
+          address: collectionSrc.address || nft.token?.collection?.address || "",
+          network: normalizeNetwork(rawNetwork),
+          floorPriceEth: floorEth,
+        },
+      },
+    };
+  });
 }
 
 export async function GET(
@@ -142,53 +264,73 @@ export async function GET(
     const alchemyApiKey =
       process.env.ALCHEMY_API_KEY || process.env.NEXT_PUBLIC_ALCHEMY_KEY;
 
+    // Art tab only: NFTs are ~0.5 MB and up to 1.2 s from Alchemy, and nothing
+    // else in the wallet reads them, so the main response leaves them out.
+    // Same sources as before (KeepKey NFTs, e.g. mainnet Gnars, plus Alchemy
+    // Base); cached only when both answered.
+    if (request.nextUrl.searchParams.get("only") === "nfts") {
+      if (!alchemyApiKey) console.warn('[Portfolio API] NEXT_PUBLIC_ALCHEMY_KEY not found in env');
+      const [keepkey, baseNFTs, coingeckoEthPriceUsd] = await Promise.all([
+        fetchKeepKeyPortfolio(address),
+        alchemyApiKey ? fetchAlchemyNFTs(address, alchemyApiKey) : Promise.resolve(null),
+        fetchCoinGeckoEthPriceUsd(),
+      ]);
+      const ethPrice = resolveEthPriceUsd({
+        coingeckoUsd: coingeckoEthPriceUsd,
+        upstreamUsd: upstreamEthPriceUsd(upstreamTokens(keepkey.rawData)),
+      });
+      const rawNfts = Array.isArray(keepkey.rawData.nfts) ? keepkey.rawData.nfts : [];
+      return NextResponse.json(
+        { nfts: transformNfts([...rawNfts, ...(baseNFTs ?? [])], ethPrice.priceUsd ?? 0) },
+        { headers: keepkey.ok && baseNFTs ? CACHE_HEADERS : undefined },
+      );
+    }
+
+    const keepkeyPromise = fetchKeepKeyPortfolio(address);
+
+    // Independent sources start together; each keeps its own error handling.
     const nativeBalancesPromise = isEvmAddress
       ? fetchNativeEthBalances(address as Address, alchemyApiKey)
       : Promise.resolve([]);
+    // Only queried when there is a balance to price.
+    const coingeckoEthPricePromise = nativeBalancesPromise.then((balances) =>
+      balances.some((b) => b.balance > 0) ? fetchCoinGeckoEthPriceUsd() : null,
+    );
+    const erc20Promise = isEvmAddress
+      ? fetchErc20Balances(address as Address, alchemyApiKey)
+      : Promise.resolve([]);
+    // DeFi reads start now too; their deposit-token price waits for the
+    // merged wallet list below (see priceFor).
+    let walletPricesReady!: (prices: { tokens: any[]; ethPriceUsd: number }) => void;
+    const walletPrices = new Promise<{ tokens: any[]; ethPriceUsd: number }>((resolve) => {
+      walletPricesReady = resolve;
+    });
+    const STABLE_USD = new Set(["usdc", "usdt", "dai"]);
+    const priceFor = async (tokenAddress: string, symbol: string): Promise<number> => {
+      const { tokens, ethPriceUsd } = await walletPrices;
+      const hit = tokens.find(
+        (t: any) => normalizeNetworkName(t.network) === "ethereum" && String(t.address).toLowerCase() === tokenAddress.toLowerCase(),
+      );
+      const listed = Number(hit?.token?.price ?? 0);
+      if (listed > 0) return listed;
+      if (symbol.toLowerCase() === "steth" && ethPriceUsd > 0) return ethPriceUsd; // explicit ≈1:1 approximation
+      if (STABLE_USD.has(symbol.toLowerCase())) return 1; // explicit stablecoin approximation
+      return 0;
+    };
+    const defiPromise = isEvmAddress
+      ? fetchDefiPositions(address as Address, alchemyApiKey, priceFor)
+      : Promise.resolve({ positions: [], totalUSD: 0, errors: [] });
 
-    // Fetch from KeepKey (tokens + other chains)
-    const apiUrl = `https://api.keepkey.info/api/v1/zapper/portfolio/${address}`;
-    let rawData: Record<string, unknown> = {};
-
-    try {
-      const response = await fetch(apiUrl, {
-        headers: {
-          'Accept': 'application/json',
-          'User-Agent': 'Mozilla/5.0 (compatible; SkateHive/1.0)'
-        }
-      });
-
-      if (!response.ok) {
-        throw new Error(`API responded with status ${response.status}`);
-      }
-
-      const contentType = response.headers.get('content-type');
-      if (!contentType || !contentType.includes('application/json')) {
-        throw new Error('API did not return JSON data');
-      }
-
-      const data: unknown = await response.json();
-      if (data && typeof data === "object" && !Array.isArray(data)) {
-        rawData = data as Record<string, unknown>;
-      }
-    } catch (error) {
-      console.error("[Portfolio API] KeepKey lookup failed:", error);
-    }
-
-    // Fetch Base NFTs from Alchemy if API key is available
-    let baseNFTs: any[] = [];
-    if (alchemyApiKey) {
-      console.log(`[Portfolio API] Fetching Base NFTs for ${address} via Alchemy`);
-      baseNFTs = await fetchAlchemyNFTs(address, alchemyApiKey);
-      console.log(`[Portfolio API] Alchemy returned ${baseNFTs.length} NFTs`);
-    } else {
-      console.warn('[Portfolio API] NEXT_PUBLIC_ALCHEMY_KEY not found in env');
-    }
+    const [keepkey, nativeBalances, coingeckoEthPriceUsd, erc20Results] = await Promise.all([
+      keepkeyPromise,
+      nativeBalancesPromise,
+      coingeckoEthPricePromise,
+      erc20Promise,
+    ]);
+    const rawData = keepkey.rawData;
 
     const addressLower = address.toLowerCase();
-    const rawBalances = Array.isArray(rawData.balances) ? rawData.balances : [];
-    const rawTokens = Array.isArray(rawData.tokens) ? rawData.tokens : [];
-    const combinedTokens = [...rawBalances, ...rawTokens];
+    const combinedTokens = upstreamTokens(rawData);
 
     const parseNetworkId = (networkId: unknown): number => {
       if (typeof networkId === "number") {
@@ -250,25 +392,14 @@ export async function GET(
       };
     });
 
-    const indexedEthPriceUsd = combinedTokens.reduce((price: number, token: any) => {
-      if (price > 0) return price;
-      const symbol = (token.symbol || token.ticker || "").toLowerCase();
-      const tokenPrice = Number(token.priceUsd ?? token.price ?? 0);
-      return symbol === "eth" && tokenPrice > 0 ? tokenPrice : 0;
-    }, 0);
-    const nativeBalances = await nativeBalancesPromise;
     const fundedNativeBalances = nativeBalances.filter((balance) => balance.balance > 0);
-    // Price source order matches erc20Balances.ts: CoinGecko wins, the upstream
+    // Price source order matches lib/evm/tokenPricing.ts: CoinGecko wins, the upstream
     // indexer is only the fallback. It used to be the other way round — the
     // upstream price short-circuited CoinGecko whenever it was above zero, and
     // it was stale enough to report ETH near $2,032 against a $2,483 market.
-    // Only queried when there is a balance to price.
-    const coingeckoEthPriceUsd = fundedNativeBalances.length > 0
-      ? await fetchCoinGeckoEthPriceUsd()
-      : null;
     const ethPrice = resolveEthPriceUsd({
       coingeckoUsd: coingeckoEthPriceUsd,
-      upstreamUsd: indexedEthPriceUsd > 0 ? indexedEthPriceUsd : null,
+      upstreamUsd: upstreamEthPriceUsd(combinedTokens),
     });
     // Downstream approximations (stETH≈ETH, NFT floor in ETH) all guard on
     // `> 0`, so an undeterminable price reaches them as 0 meaning "unknown".
@@ -305,16 +436,6 @@ export async function GET(
     // has no mainnet ERC-20 coverage (it missed 1.01 stETH ≈ $2.4k on the
     // treasury Safe). Rules: on-chain wins per (chain, contract); upstream-only
     // tokens are kept; a failed chain keeps upstream untouched for that chain.
-    const normalizeNetworkName = (raw: unknown): string => {
-      const n = String(raw ?? "").toLowerCase();
-      if (n === "eth" || n === "mainnet" || n.includes("ethereum")) return "ethereum";
-      if (n.includes("arbitrum")) return "arbitrum";
-      if (n.includes("base")) return "base";
-      return n;
-    };
-    const erc20Results = isEvmAddress
-      ? await fetchErc20Balances(address as Address, alchemyApiKey, ethPriceUsd)
-      : [];
     const erc20ToToken = (t: Erc20Balance) => {
       const now = new Date().toISOString();
       const id = `${t.network}-${t.address}`;
@@ -358,108 +479,59 @@ export async function GET(
     const tokenKey = (network: unknown, addr: unknown) => `${normalizeNetworkName(network)}:${String(addr ?? "").toLowerCase()}`;
     const byKey = new Map<string, any>();
     for (const token of upstreamErc20) byKey.set(tokenKey(token.network, token.address), token);
+    const upstreamPrice = (network: unknown, addr: unknown) =>
+      Number(byKey.get(tokenKey(network, addr))?.token?.price ?? 0);
+    // CoinGecko for the most valuable plausible tokens (capped), chains in parallel.
+    const okResults = erc20Results.filter((r) => r.ok); // failed chain: keep upstream, never zero
+    const coingeckoPrices = await Promise.all(
+      okResults.map((r) =>
+        fetchTokenPricesUsd(
+          r.chainId,
+          pickContractsToPrice(r.tokens, r.chainId, (addr) => upstreamPrice(r.network, addr)),
+        ),
+      ),
+    );
     let onChainOverrides = 0;
     let onChainNew = 0;
-    for (const result of erc20Results) {
-      if (!result.ok) continue; // keep upstream for that chain, and never as zero
+    okResults.forEach((result, i) => {
       for (const t of result.tokens) {
         const k = tokenKey(t.network, t.address);
-        const upstream = byKey.get(k);
-        if (upstream) onChainOverrides++; else onChainNew++;
-        // Balance always from chain. Price: CoinGecko when it answered; else
-        // the upstream's price for the same (chain, contract) — a stale price
-        // beats USD 0, which would hide a real holding behind the dust filter.
-        const price = t.price > 0 ? t.price : Number(upstream?.token?.price ?? 0);
+        if (byKey.has(k)) onChainOverrides++; else onChainNew++;
+        // Balance always from chain. Price: WETH = ETH; else CoinGecko when it
+        // answered; else the upstream's (stale beats USD 0, which would hide a
+        // real holding behind the dust filter). See resolveTokenPrice.
+        const price = resolveTokenPrice({
+          chainId: t.chainId,
+          address: t.address,
+          upstreamUsd: upstreamPrice(t.network, t.address),
+          coingeckoUsd: coingeckoPrices[i][t.address],
+          ethPriceUsd,
+        });
         byKey.set(k, erc20ToToken({ ...t, price, balanceUSD: t.balance * price }));
       }
-    }
+    });
     console.info(
       `[Portfolio API] ERC-20 merge for ${address}: upstream=${upstreamErc20.length} ` +
         erc20Results.map((r) => `${r.network}:${r.ok ? r.tokens.length : "FAILED"}`).join(",") +
-        ` → overrides=${onChainOverrides} new=${onChainNew}`,
+        ` → overrides=${onChainOverrides} new=${onChainNew}` +
+        ` coingecko=${coingeckoPrices.map((p) => Object.keys(p).length).join(",")}`,
     );
     const mergedTokens = [...byKey.values(), ...nativeEthTokens];
+    walletPricesReady({ tokens: mergedTokens, ethPriceUsd });
 
     // ── DeFi positions (claims against protocols, read from protocol state) ──
     // Not double-counted: the Morpheus pool holds the stETH itself, so it is
-    // absent from the wallet token list above by construction. stETH price:
-    // the merged mainnet stETH token (CoinGecko/upstream) else ETH price
-    // (explicit ≈1:1 approximation).
-    // Price per deposit token: the merged wallet token list (CoinGecko/upstream)
-    // for the same mainnet contract; else explicit fallbacks — stETH ≈ ETH
-    // (rebasing, ~1:1) and USD stablecoins = $1. Anything else: unknown (0) →
-    // the position becomes a read error, never a $0 line.
-    const STABLE_USD = new Set(["usdc", "usdt", "dai"]);
-    const priceFor = (tokenAddress: string, symbol: string): number => {
-      const hit = mergedTokens.find(
-        (t: any) => normalizeNetworkName(t.network) === "ethereum" && String(t.address).toLowerCase() === tokenAddress.toLowerCase(),
-      );
-      const listed = Number(hit?.token?.price ?? 0);
-      if (listed > 0) return listed;
-      if (symbol.toLowerCase() === "steth" && ethPriceUsd > 0) return ethPriceUsd; // explicit ≈1:1 approximation
-      if (STABLE_USD.has(symbol.toLowerCase())) return 1; // explicit stablecoin approximation
-      return 0;
-    };
-    const defi = isEvmAddress
-      ? await fetchDefiPositions(address as Address, alchemyApiKey, priceFor)
-      : { positions: [], totalUSD: 0, errors: [] };
+    // absent from the wallet token list above by construction. Price per
+    // deposit token: priceFor above — the merged wallet token list for the
+    // same mainnet contract; else explicit fallbacks, stETH ≈ ETH (rebasing,
+    // ~1:1) and USD stablecoins = $1. Anything else: unknown (0) → the
+    // position becomes a read error, never a $0 line.
+    const defi = await defiPromise;
     if (defi.errors.length) console.error(`[Portfolio API] DeFi read errors for ${address}:`, defi.errors.map((e) => `${e.label}: ${e.message}`).join(" | "));
     const nativeEthUsd = nativeEthTokens.reduce(
       (sum, token) => sum + token.token.balanceUSD,
       0,
     );
-
-    // Merge KeepKey NFTs with Basescan NFTs
-    const rawNfts = Array.isArray(rawData.nfts) ? rawData.nfts : [];
-    const allNfts = [...rawNfts, ...baseNFTs];
-    
-    const transformedNfts = allNfts.map((nft: any) => {
-      // Alchemy NFTs are already shaped as { token: { medias, ... } }
-      // KeepKey NFTs may have medias at root or inside token
-      const medias: { url: string }[] =
-        nft.token?.medias ||
-        nft.medias ||
-        (nft.image?.cachedUrl ? [{ url: nft.image.cachedUrl }] : []) ||
-        [];
-
-      const estimatedUsd = Number(nft.estimatedValue?.valueUsd ?? 0);
-      const estimatedEthFromToken = Number(nft.token?.estimatedValueEth ?? 0);
-      const estimatedEth = estimatedUsd > 0 && ethPriceUsd > 0 
-        ? estimatedUsd / ethPriceUsd 
-        : estimatedEthFromToken;
-      const estimatedEthString = estimatedEth.toString();
-
-      const collectionSrc = nft.collection || nft.token?.collection || {};
-      const floorEth = nft.token?.collection?.floorPriceEth || collectionSrc.floorPriceEth || estimatedEthString;
-
-      // Normalize raw network strings → simple lowercase names Zapper/OpenSea understand
-      const rawNetwork = collectionSrc.network || nft.token?.collection?.network || "";
-      const normalizeNetwork = (raw: string) => {
-        const n = raw.toLowerCase();
-        if (n.includes("base")) return "base";
-        if (n.includes("arbitrum")) return "arbitrum";
-        if (n.includes("optimism")) return "optimism";
-        if (n.includes("polygon")) return "polygon";
-        if (n.includes("ethereum") || n.includes("eth")) return "ethereum";
-        return raw.toLowerCase();
-      };
-
-      return {
-        tokenId: nft.tokenId,
-        rarityRank: nft.rarityRank,
-        token: {
-          name: nft.token?.name || nft.name || "",
-          medias,
-          estimatedValueEth: estimatedEthString,
-          collection: {
-            name: collectionSrc.name || nft.token?.collection?.name || "Unknown Collection",
-            address: collectionSrc.address || nft.token?.collection?.address || "",
-            network: normalizeNetwork(rawNetwork),
-            floorPriceEth: floorEth,
-          },
-        },
-      };
-    });
 
     const indexedTokenTotal = Number(
       rawData.totalBalanceUsdTokens ??
@@ -495,10 +567,20 @@ export async function GET(
       // failure in the wallet — they are deliberately absent from the totals
       // above rather than counted as $0.
       tokenReadErrors,
-      nfts: transformedNfts,
+      // Fetched separately by the Art tab: /api/portfolio/<address>?only=nfts
+      nfts: [],
     };
 
-    return NextResponse.json(transformedData);
+    // Only a complete answer goes to the CDN; a partial one would stick for a minute.
+    const complete =
+      keepkey.ok &&
+      erc20Results.every((r) => r.ok) &&
+      (!isEvmAddress || nativeBalances.length === SUPPORTED_NATIVE_ETH_CHAIN_IDS.size) &&
+      defi.errors.length === 0 &&
+      tokenReadErrors.length === 0;
+    return NextResponse.json(transformedData, {
+      headers: complete ? CACHE_HEADERS : undefined,
+    });
   } catch (error) {
     console.error('Error fetching portfolio:', error);
 
