@@ -2,17 +2,15 @@
 
 import { parseJsonMetadata } from "@/lib/hive/metadata-utils";
 import { postPrivacyUrl } from "@/lib/hive/postPrivacyUrl";
-import PrivateImage from "./PrivateImage";
+import PrivatePostBody from "./PrivatePostBody";
 import PrivateCover from "@/components/shared/PrivateCover";
 import { Box, Button, MenuItem, FormControl, FormLabel, Input, Stack, Text } from "@chakra-ui/react";
 import type { Discussion } from "@hiveio/dhive";
-import { useMemo, useState } from "react";
-import { privatePostHtml } from "@/lib/markdown/privatePostHtml";
+import { useState } from "react";
 import { useTranslations } from "@/lib/i18n/hooks";
 
 import useEffectiveHiveUser from "@/hooks/useEffectiveHiveUser";
 import { hasPostPassword, openWithPassword, openPostAs, canReadWithMemo } from "@/lib/hive/privatePost";
-import { readPrivatePostImages } from "@/lib/hive/privatePostImages";
 
 import PostLayout from "./PostLayout";
 import PostDetails from "./PostDetails";
@@ -38,11 +36,6 @@ function Reader({ post, reader, canOpen }: { post: Discussion; reader: string; c
   const plain = shared || local;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  const html = useMemo(
-    () => (plain ? privatePostHtml(plain.body) : ""),
-    [plain],
-  );
 
   async function unlock(byPassword = false) {
     setBusy(true);
@@ -78,13 +71,7 @@ function Reader({ post, reader, canOpen }: { post: Discussion; reader: string; c
     <Stack spacing={4}>
       {plain ? (
         <>
-          <Box
-            className="post-prose" style={{fontFamily: "var(--chakra-fonts-body)"}}
-            dangerouslySetInnerHTML={{ __html: html }}
-          />
-          {readPrivatePostImages(plain.metadata).map((image, i) => (
-            <PrivateImage key={image.cid + i} image={image} index={i} />
-          ))}
+          <Box className="post-prose" sx={{ "--pp-font": "var(--chakra-fonts-body)", "--pp-heading-font": "var(--chakra-fonts-heading)" }}><PrivatePostBody plain={plain} /></Box>
           {owner && passwordForm === "add" && <AddPostPassword post={post} onCancel={() => setPasswordForm(null)}
             onSaved={value => { setMetadata(value); setPasswordForm(null); }} />}
         </>

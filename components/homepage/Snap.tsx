@@ -1,6 +1,7 @@
 import { postPrivacyUrl } from "@/lib/hive/postPrivacyUrl";
 import { usePrivateProfile } from "@/contexts/PrivateProfileSession";
-import UnlockedPreview from "@/components/profile/UnlockedPreview";
+import PrivatePostBody from "@/components/blog/PrivatePostBody";
+import type { PrivatePayload } from "@/public/private-magposts/crypto.mjs";
 import PrivateCover from "@/components/shared/PrivateCover";
 import { useTranslations } from "@/lib/i18n/hooks";
 import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
@@ -23,6 +24,7 @@ import {
   useColorModeValue,
 } from "@chakra-ui/react";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import { DeleteIcon } from "@chakra-ui/icons";
 import { Discussion } from "@hiveio/dhive";
 import { FaRegComment } from "react-icons/fa";
@@ -118,8 +120,7 @@ const Snap = React.memo(function Snap(props: SnapProps) {
   const t = useTranslations("privateReader");
   const { discussion } = props;
   const opened = usePrivateProfile()?.read(discussion);
-  if (opened) return <UnlockedPreview author={discussion.author} permlink={discussion.permlink} plain={opened} />;
-  if (hasPrivateContent(discussion)) {
+  if (!opened && hasPrivateContent(discussion)) {
     return (
       <Box p={4}>
         <a href={`/post/${encodeURIComponent(discussion.author)}/${encodeURIComponent(discussion.permlink)}`}>
@@ -129,10 +130,11 @@ const Snap = React.memo(function Snap(props: SnapProps) {
       </Box>
     );
   }
-  return <PublicSnap {...props} />;
+  return <PublicSnap {...props} opened={opened} />;
 });
 
 function PublicSnap({
+  opened,
   discussion,
   onOpen,
   setReply,
@@ -141,9 +143,10 @@ function PublicSnap({
   onDelete,
   hasFollowingThreadRow = false,
   isCommentRow = false,
-}: SnapProps) {
+}: SnapProps & { opened?: PrivatePayload }) {
   const { user: walletUser, aioha } = useAioha();
   const privacy = useTranslations("postPrivacy");
+  const router = useRouter();
   const { handle: effectiveUser } = useEffectiveHiveUser();
   const isModerator = useIsAdmin();
   // Moderator-only preview dialog for the Instagram force-post action.
@@ -449,6 +452,10 @@ function PublicSnap({
   }
 
   async function handleReplyButtonClick(permlink: string) {
+    if (opened) {
+      router.push(`/post/${discussion.author}/${permlink}#comments`);
+      return;
+    }
     setInlineComposerStates((prev: Record<string, boolean>) => ({
       ...prev,
       [permlink]: !prev[permlink],
@@ -570,7 +577,7 @@ function PublicSnap({
                   color={"primary"}
                 />
                 <MenuList bg={"background"} color={"primary"}>
-                  {canEditThisPost && (
+                  {!opened && canEditThisPost && (
                     <MenuItem
                       onClick={handleEditClick}
                       bg={"background"}
@@ -581,7 +588,7 @@ function PublicSnap({
                     </MenuItem>
                   )}
                   {effectiveUser === discussion.author && !safeUser && !softPost?.user && discussion.parent_author === "peak.snaps" && discussion.parent_permlink?.startsWith("snap-container-") && (
-                    <MenuItem as="a" href={postPrivacyUrl(discussion.author,discussion.permlink)}>{privacy("encrypt")}</MenuItem>
+                    <MenuItem as="a" href={postPrivacyUrl(discussion.author,discussion.permlink)}>{privacy(opened ? "change" : "encrypt")}</MenuItem>
                   )}
                   {deletion.canDeleteThisPost && (
                     <MenuItem
@@ -594,7 +601,7 @@ function PublicSnap({
                       Delete
                     </MenuItem>
                   )}
-                  {isModerator && (
+                  {!opened && isModerator && (
                     <MenuItem
                       onClick={handleOpenIgPreview}
                       bg={"background"}
@@ -624,7 +631,7 @@ function PublicSnap({
             the line for that whole stretch and the chain would read as two
             disconnected stubs on any comment carrying a video. */}
         <Box pl={contentPl}>
-          <MediaRenderer mediaContent={media} fullContent={discussion.body} />
+          {!opened && <MediaRenderer mediaContent={media} fullContent={discussion.body} />}
         </Box>
 
         {/* On a comment, body and actions align under the author name, which is
@@ -633,7 +640,7 @@ function PublicSnap({
             column would just be an empty strip down the left of every post. */}
         <Box pl={contentPl}>
           <Box sx={{ p: { marginBottom: "1rem", lineHeight: "1.6" } }}>
-            <EnhancedMarkdownRenderer content={text} />
+            {opened ? <PrivatePostBody plain={opened} /> : <EnhancedMarkdownRenderer content={text} />}
           </Box>
 
           {!showSlider && (

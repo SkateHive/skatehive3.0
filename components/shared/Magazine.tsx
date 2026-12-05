@@ -1,6 +1,6 @@
 "use client";
 import { usePrivateProfile } from "@/contexts/PrivateProfileSession";
-import UnlockedPreview from "@/components/profile/UnlockedPreview";
+import PrivatePostBody from "@/components/blog/PrivatePostBody";
 import PrivateCover from "@/components/shared/PrivateCover";
 import { hasPrivateContent, publicPostPreview } from "@/lib/hive/privatePostPreview";
 import { useState, useRef, useMemo, useEffect, lazy, Suspense } from "react";
@@ -584,7 +584,7 @@ export default function Magazine(props: MagazineProps) {
                   data-hr-style={tweaks.hrStyle}
                   data-link-underline={tweaks.linkUnderline}
                 >
-                  {post.opened ? <UnlockedPreview author={post.author} permlink={post.permlink} plain={post.opened} /> : hasPrivateContent(post) ? (
+                  {post.opened ? <PrivatePostBody plain={post.opened} /> : hasPrivateContent(post) ? (
                     <a href={`/post/${encodeURIComponent(post.author)}/${encodeURIComponent(post.permlink)}`}>
                       <PrivateCover post={post} alt={post.title} />
                     </a>
