@@ -52,5 +52,7 @@ export async function fetchFeedPage(
   const response = await fetchWithTimeout(feedPageUrl(page), timeoutMs);
   if (!response.ok) return null;
   const apiData = await response.json();
-  return (apiData.data ?? []).map(apiItemToDiscussion);
+  // A 200 without a data array is an API error, not an empty feed.
+  if (!Array.isArray(apiData?.data)) return null;
+  return apiData.data.map(apiItemToDiscussion);
 }

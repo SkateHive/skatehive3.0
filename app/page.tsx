@@ -116,7 +116,8 @@ export default async function Home() {
   // the client fetches page 1 itself, as before.
   const [initialFeaturedSpot, initialSnaps] = await Promise.all([
     getInitialFeaturedSpot(),
-    fetchFeedPage(1, 8_000).catch(() => null),
+    // An empty page would freeze the home on empty until the next regeneration.
+    fetchFeedPage(1, 8_000).then((page) => (page?.length ? page : null)).catch(() => null),
   ]);
 
   return (

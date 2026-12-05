@@ -111,9 +111,20 @@ export const useSnaps = (initialSnaps?: Discussion[] | null) => {
     prefetchRef.current.set(page, request);
   }
 
+  // Append snaps, skipping permlinks already in the list
+  function addSnaps(newSnaps: Discussion[]) {
+    setComments((prevPosts) => {
+      const existingPermlinks = new Set(prevPosts.map((post) => post.permlink));
+      const uniqueSnaps = newSnaps.filter((snap) => !existingPermlinks.has(snap.permlink));
+      return uniqueSnaps.length ? [...prevPosts, ...uniqueSnaps] : prevPosts;
+    });
+  }
+
   // Fetch posts when `currentPage` changes
   useEffect(() => {
     if (currentPage === 1 && initialSnaps) {
+      // The ISR copy can be minutes old: pick up newer posts in the background.
+      fetchFeedPage(1).then((fresh) => fresh && addSnaps(fresh)).catch(() => {});
       if (hasMore) prefetchPage(2);
       return;
     }
@@ -140,12 +151,7 @@ export const useSnaps = (initialSnaps?: Discussion[] | null) => {
           prefetchPage(currentPage + 1);
         }
 
-        // Avoid duplicates in the comments array
-        setComments((prevPosts) => {
-          const existingPermlinks = new Set(prevPosts.map((post) => post.permlink));
-          const uniqueSnaps = newSnaps.filter((snap) => !existingPermlinks.has(snap.permlink));
-          return [...prevPosts, ...uniqueSnaps];
-        });
+        addSnaps(newSnaps);
       } catch (err) {
         console.error('Error fetching posts:', err);
       } finally {
