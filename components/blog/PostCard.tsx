@@ -1,5 +1,7 @@
 import { usePrivateProfile } from "@/contexts/PrivateProfileSession";
-import UnlockedPreview from "@/components/profile/UnlockedPreview";
+import { unlockedThumbnail } from "@/lib/utils/unlockedThumbnail";
+import { readPrivatePostImages } from "@/lib/hive/privatePostImages";
+import PrivateImage from "./PrivateImage";
 import PrivateCover from "@/components/shared/PrivateCover";
 import { hasPrivateContent, publicPostPreview } from "@/lib/hive/privatePostPreview";
 import dynamic from "next/dynamic";
@@ -82,7 +84,10 @@ export default function PostCard({
   const opened = usePrivateProfile()?.read(rawPost);
   const isLocked = hasPrivateContent(rawPost);
   const post = useMemo(() => publicPostPreview(rawPost), [rawPost]);
-  const { title, author, body, json_metadata, created } = post;
+  const { author, json_metadata, created } = post;
+  const title = opened?.title ?? post.title;
+  const body = opened?.body ?? post.body;
+  const privatePhoto = useMemo(() => readPrivatePostImages(opened?.metadata)[0], [opened]);
   const postDate = getPostDate(created);
 
   // Use useMemo to parse JSON only when json_metadata changes
@@ -245,6 +250,11 @@ export default function PostCard({
   }, [body, listView]);
 
   const mediaData = useMemo(() => {
+    if (opened) {
+      if (privatePhoto) return { imageUrls: [] };
+      const images = [unlockedThumbnail(opened), ...extractImageUrls(body), ...normalizeMetadataImages(opened.metadata)];
+      return { imageUrls: [...new Set(images.filter((url): url is string => !!url && !failedImages.has(url)))] };
+    }
     if (isLocked) return { imageUrls: ["/images/private-post-noise.png"] };
     const optimize = (imgs: string[]) =>
       Array.from(new Set(imgs))
@@ -277,7 +287,7 @@ export default function PostCard({
     }
 
     return { imageUrls: [default_thumbnail] };
-  }, [isLocked, body, json_metadata, failedImages, default_thumbnail]);
+  }, [opened, privatePhoto, isLocked, body, json_metadata, failedImages, default_thumbnail]);
 
   const { imageUrls } = mediaData;
   const hasMultipleImages = imageUrls.length > 1;
@@ -324,7 +334,7 @@ export default function PostCard({
 
   // Enhanced function to handle image load errors with fallback
   function handleImageError(e: React.SyntheticEvent<HTMLImageElement, Event>) {
-    if (isLocked) return;
+    if (isLocked && !opened) return;
     const img = e.currentTarget;
     const originalSrc = img.src;
 
@@ -443,8 +453,6 @@ export default function PostCard({
     return null;
   }
 
-  if (opened) return <UnlockedPreview author={rawPost.author} permlink={rawPost.permlink} plain={opened} />;
-
   if (listView) {
     return (
       <Box
@@ -467,7 +475,7 @@ export default function PostCard({
           justifyContent="center"
           bg="muted"
         >
-          {isLocked ? <PrivateCover post={rawPost} alt={title} style={{height:"100%"}} /> : imageUrls.length > 0 ? (
+          {privatePhoto ? <PrivateImage image={privatePhoto} index={0} /> : isLocked && !opened ? <PrivateCover post={rawPost} alt={title} style={{height:"100%"}} /> : imageUrls.length > 0 ? (
             <Image
               src={imageUrls[0]}
               alt={title}
@@ -776,7 +784,7 @@ export default function PostCard({
               justifyContent="center"
               zIndex={2}
             >
-               {isLocked ? <PrivateCover post={rawPost} alt={title} style={{height:200}} /> : imageUrls.length > 0 ? (
+               {privatePhoto ? <PrivateImage image={privatePhoto} index={0} /> : isLocked && !opened ? <PrivateCover post={rawPost} alt={title} style={{height:200}} /> : imageUrls.length > 0 ? (
                  hasMultipleImages ? (
                    <Swiper
                      spaceBetween={10}
