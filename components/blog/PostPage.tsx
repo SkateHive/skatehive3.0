@@ -21,17 +21,20 @@ import ContentErrorWatcher from "@/components/shared/ContentErrorWatcher";
 interface PostPageProps {
   author: string;
   permlink: string;
+  /** The post the server already fetched, so its text is in the HTML. */
+  initialPost?: Discussion;
 }
 
-export default function PostPage({ author, permlink }: PostPageProps) {
+export default function PostPage({ author, permlink, initialPost }: PostPageProps) {
   // Add InitFrameSDK at the top so it runs on mount
   InitFrameSDK();
 
-  return <LoadedPost key={JSON.stringify([author, permlink])} author={author} permlink={permlink} />;
+  return <LoadedPost key={JSON.stringify([author, permlink])} author={author} permlink={permlink} initialPost={initialPost} />;
 }
 
-function LoadedPost({ author, permlink }: PostPageProps) {
-  const [post, setPost] = useState<Discussion | null>(null);
+function LoadedPost({ author, permlink, initialPost }: PostPageProps) {
+  // The server copy can be a day old (ISR); the fetch below refreshes votes and payout.
+  const [post, setPost] = useState<Discussion | null>(initialPost ?? null);
   const [error, setError] = useState("");
   useEffect(() => {
     let active = true;
@@ -40,7 +43,7 @@ function LoadedPost({ author, permlink }: PostPageProps) {
     return () => { active = false; };
   }, [author, permlink]);
 
-  if (error) return <Box role="alert">{error}</Box>;
+  if (error && !post) return <Box role="alert">{error}</Box>;
   if (!post || !author || !permlink) {
     return (
       <Box

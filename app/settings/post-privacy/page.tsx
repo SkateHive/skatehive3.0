@@ -20,6 +20,7 @@ import { useAioha } from "@aioha/react-ui";
 import { useTranslations } from "@/lib/i18n/hooks";
 import HiveClient from "@/lib/hive/hiveclient";
 import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
+import { refreshPreview } from "@/public/private-magposts/refresh.mjs";
 import SharingPassword from "@/components/compose/SharingPassword";
 import {
   listFollowers,
@@ -43,6 +44,7 @@ function Migration() {
   const target = params?.get("author") || user;
   const permlink = params?.get("permlink") || "";
   const queryMode = params?.get("mode");
+  const snapsOnly = params?.get("kind") === "snaps";
   const initial =
     queryMode === "followers" || queryMode === "password" ? queryMode : "memo";
   if (!user || user !== target)
@@ -53,7 +55,9 @@ function Migration() {
     );
   return (
     <Manager
-      key={JSON.stringify([user, permlink, initial])}
+      key={JSON.stringify([user, permlink, queryMode, snapsOnly])}
+      pendingOnly={queryMode === "pending"}
+      snapsOnly={snapsOnly}
       author={user}
       permlink={permlink}
       initial={initial}
@@ -65,12 +69,17 @@ function Manager({
   author,
   permlink,
   initial,
+  pendingOnly,
+  snapsOnly,
 }: {
   author: string;
   permlink: string;
   initial: Audience;
+  pendingOnly: boolean;
+  snapsOnly: boolean;
 }) {
   const t = useTranslations("postPrivacy");
+  const pendingLabel = useTranslations("privateReader")("encryptPending");
   const { aioha } = useAioha();
   const [mode, setMode] = useState(initial);
   const [rows, setRows] = useState<MigrationRow[]>([]);
@@ -78,6 +87,8 @@ function Manager({
   const [followers, setFollowers] = useState<string[]>([]);
   const [approved, setApproved] = useState<Set<string>>(new Set());
   const [password, setPassword] = useState("");
+  const [stalePreviews, setStalePreviews] = useState<string[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -112,13 +123,14 @@ function Manager({
       }
       return listMigrationPosts(author, rpc, (n) => {
         if (active) setProgress(String(n));
-      });
+      }, snapsOnly);
     }
     load()
       .then((items) => {
         if (active) {
-          setRows(items);
-          setSelected(new Set(permlink ? [permlink] : []));
+          const visible = pendingOnly ? items.filter(row => !row.locked) : items;
+          setRows(visible);
+          setSelected(new Set(permlink || pendingOnly ? visible.map(row => row.permlink) : []));
           setProgress("");
         }
       })
@@ -131,7 +143,7 @@ function Manager({
     return () => {
       active = false;
     };
-  }, [author, permlink, retry]);
+  }, [author, permlink, pendingOnly, snapsOnly, retry]);
   useEffect(() => {
     let active = true;
     if (mode === "followers")
@@ -146,6 +158,11 @@ function Manager({
       active = false;
     };
   }, [author, mode, retry]);
+
+  async function refresh(link: string) {
+    const ok = await refreshPreview("/api/private-posts/refresh", author, link);
+    if (alive.current) setStalePreviews(prev => ok ? prev.filter(p => p !== link) : [...new Set([...prev, link])]);
+  }
 
   async function apply() {
     if (running.current || !review) return;
@@ -177,8 +194,10 @@ function Manager({
           rpc,
           dhive,
           previousBlock: block,
+          pendingOnly,
           assertActive,
         });
+        await refresh(link);
         if (alive.current) {
           setSelected((prev) => {
             const next = new Set(prev);
@@ -186,7 +205,7 @@ function Manager({
             return next;
           });
           setRows((prev) =>
-            prev.map((row) =>
+            pendingOnly ? prev.filter(row => row.permlink !== link) : prev.map((row) =>
               row.permlink === link ? { ...row, locked: true, title: "" } : row,
             ),
           );
@@ -218,7 +237,7 @@ function Manager({
     (mode !== "followers" || approved.size > 0);
   return (
     <Stack as="main" maxW="780px" mx="auto" p={5} spacing={4}>
-      <Heading size="lg">{t("heading")}</Heading>
+      <Heading size="lg">{pendingOnly ? pendingLabel : t("heading")}</Heading>
       <Text>@{author}</Text>
       <Text>{t("history")}</Text>
       <Box>
@@ -326,6 +345,14 @@ function Manager({
         {loading ? t("loading") + " " : ""}
         {progress}
       </Text>
+      {stalePreviews.length > 0 && <Box>
+        <Text role="status">{t("previewPending")} ({stalePreviews.length})</Text>
+        <Button isLoading={refreshing} isDisabled={busy} onClick={async () => {
+          setRefreshing(true);
+          try { for (const link of stalePreviews) await refresh(link); }
+          finally { if (alive.current) setRefreshing(false); }
+        }}>{t("refreshPreviews")}</Button>
+      </Box>}
       {error && <Text role="alert">{error}</Text>}
       {error && !busy && (
         <Button

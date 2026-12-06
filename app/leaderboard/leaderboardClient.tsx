@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   Box,
   Text,
@@ -34,11 +34,15 @@ import {
   SORT_OPTIONS,
   SORT_GROUPS,
   getSortConfig,
+  rankSkaters,
+  type LeaderboardStats,
   type SortOption,
 } from "./sortOptions";
 
 interface Props {
+  /** Only the rows some sort can show; the counts come in `stats`. */
   skatersData: SkaterData[];
+  stats: LeaderboardStats;
 }
 
 
@@ -319,7 +323,7 @@ const SkaterRow = React.memo(
 SkaterRow.displayName = "SkaterRow";
 
 
-export default function LeaderboardClient({ skatersData }: Props) {
+export default function LeaderboardClient({ skatersData, stats }: Props) {
   const t = useTranslations();
   const [sortBy, setSortBy] = useState<SortOption>("points");
   const [isRulesOpen, setIsRulesOpen] = useState(false);
@@ -338,14 +342,16 @@ export default function LeaderboardClient({ skatersData }: Props) {
   });
   const containerPadding = useBreakpointValue({ base: 2, md: 4 });
 
-  // How many skaters actually clear the penalties.
-  const scoreStats = useMemo(
-    () => ({
-      scored: skatersData.filter((skater) => skater.points > 0).length,
-      total: skatersData.length,
-    }),
-    [skatersData]
-  );
+  // The airdrop picks from every skater, so it loads the full list on open,
+  // like the global airdrop modal in RootLayoutClient.
+  const [airdropData, setAirdropData] = useState<SkaterData[]>([]);
+  useEffect(() => {
+    if (!isAirdropOpen || airdropData.length > 0) return;
+    fetch("https://api.skatehive.app/api/v2/leaderboard")
+      .then((res) => (res.ok ? res.json() : []))
+      .then((data) => setAirdropData(Array.isArray(data) ? data : []))
+      .catch((error) => console.error("Error fetching leaderboard data:", error));
+  }, [isAirdropOpen, airdropData.length]);
 
   // Five columns sit off-screen at common widths with nothing to hint at them.
   const scrollRef = React.useRef<HTMLDivElement>(null);
@@ -369,79 +375,20 @@ export default function LeaderboardClient({ skatersData }: Props) {
   // so a sparse metric does not read as a ranking of everyone.
   const sortCoverageLabel = useMemo(() => {
     if (activeSort.coverage === "none" || !activeSort.countsSkater) return null;
-    const matching = skatersData.filter(activeSort.countsSkater).length;
+    const matching = stats.coverage[activeSort.value] ?? 0;
     const key =
       activeSort.coverage === "pending"
         ? "leaderboard.coveragePending"
         : "leaderboard.coverageHasValue";
     return t(key)
       .replace("{count}", String(matching))
-      .replace("{total}", String(skatersData.length));
-  }, [skatersData, activeSort, t]);
+      .replace("{total}", String(stats.total));
+  }, [stats, activeSort, t]);
 
-  const sortedSkaters = useMemo(() => {
-    // A sparse metric should not pad the ranking with skaters who have none of
-    // it: only 18 skaters hold a Skatehive NFT, so that view is 18 rows, not 50
-    // with 32 zeros. The checklists are exempt - they rank by what is missing.
-    const eligible =
-      activeSort.coverage === "hasValue" && activeSort.countsSkater
-        ? skatersData.filter(activeSort.countsSkater)
-        : skatersData;
-
-    const sorted = [...eligible].sort((a, b) => {
-      switch (sortBy) {
-        case "points":
-          return b.points - a.points;
-        case "power":
-          return (
-            b.hp_balance +
-            b.max_voting_power_usd -
-            (a.hp_balance + a.max_voting_power_usd)
-          );
-        case "posts":
-          return b.posts_score - a.posts_score;
-        case "nfts":
-          return b.skatehive_nft_balance - a.skatehive_nft_balance;
-        case "gnars":
-          return b.gnars_votes - a.gnars_votes;
-        case "donations":
-          return b.giveth_donations_usd - a.giveth_donations_usd;
-        case "hive":
-          return b.hive_balance - a.hive_balance;
-        case "eth":
-          // Sort by post count first, then by ETH address presence
-          // This shows active users who haven't connected ETH
-          const aHasEth =
-            a.eth_address &&
-            a.eth_address !== ETH_ADDRESSES.ZERO;
-          const bHasEth =
-            b.eth_address &&
-            b.eth_address !== ETH_ADDRESSES.ZERO;
-
-          if (aHasEth === bHasEth) {
-            return b.posts_score - a.posts_score; // Same ETH status, sort by activity
-          }
-          return aHasEth ? 1 : -1; // Users without ETH rank higher
-        case "gnars_balance":
-          return b.gnars_balance - a.gnars_balance;
-        case "witness":
-          // Sort by post count first, then by witness vote presence
-          // This shows active users who haven't voted for witness
-          if (a.has_voted_in_witness === b.has_voted_in_witness) {
-            return b.posts_score - a.posts_score; // Same witness status, sort by activity
-          }
-          return a.has_voted_in_witness ? 1 : -1; // Users without witness vote rank higher
-        case "last_updated":
-          return (
-            new Date(b.last_updated).getTime() -
-            new Date(a.last_updated).getTime()
-          );
-        default:
-          return 0;
-      }
-    });
-    return sorted.slice(0, 50); // Top 50
-  }, [skatersData, sortBy, activeSort]);
+  const sortedSkaters = useMemo(
+    () => rankSkaters(skatersData, sortBy),
+    [skatersData, sortBy]
+  );
 
 
   const columns = isMobile ? mobileColumns : desktopColumns;
@@ -456,8 +403,8 @@ export default function LeaderboardClient({ skatersData }: Props) {
       <RulesModal
         isOpen={isRulesOpen}
         onClose={() => setIsRulesOpen(false)}
-        scoredCount={scoreStats.scored}
-        totalCount={scoreStats.total}
+        scoredCount={stats.scored}
+        totalCount={stats.total}
       />
 
       {/* Header */}
@@ -487,7 +434,7 @@ export default function LeaderboardClient({ skatersData }: Props) {
             fontSize={{ base: "xs", md: "sm" }}
             textAlign="center"
           >
-            {t('leaderboard.skatersCount').replace('{count}', String(skatersData.length))}
+            {t('leaderboard.skatersCount').replace('{count}', String(stats.total))}
           </Text>
 
           {/* Controls */}
@@ -672,7 +619,7 @@ export default function LeaderboardClient({ skatersData }: Props) {
       <AirdropModal
         isOpen={isAirdropOpen}
         onClose={onAirdropClose}
-        leaderboardData={skatersData}
+        leaderboardData={airdropData}
       />
     </VStack>
   );

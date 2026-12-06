@@ -5,6 +5,9 @@
  * shifting every comparison by the user's UTC offset.
  */
 export function parseHiveDate(dateString: string): Date {
+  // bridge.unread_notifications answers "2026-06-19 14:33:18"; Safari only
+  // parses the ISO form with a "T".
+  dateString = dateString.replace(" ", "T");
   // Keep strings that already carry an explicit timezone (Z or ±HH:MM);
   // otherwise mark the value as UTC before parsing.
   return /Z$|[+-]\d{2}:\d{2}$/i.test(dateString)
