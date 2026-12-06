@@ -7,33 +7,28 @@ export default function SplashScreen({ onFinish }: { onFinish: () => void }) {
   const [fadeOut, setFadeOut] = useState(false);
 
   useEffect(() => {
-    // Set a minimum display time for the splash screen
-    const minDisplayTime = setTimeout(() => {
-      if (document.readyState === "complete") {
-        handleComplete();
-      }
-    }, 1200);
-
-    const handleComplete = () => {
+    // A fixed timer, not window "load": the page now mounts under the splash and
+    // its images would hold "load" back. The page stays out of Tab/AT reach meanwhile.
+    const app = document.getElementById("app-root");
+    app?.setAttribute("inert", "");
+    let hideTimer: ReturnType<typeof setTimeout>;
+    const fadeTimer = setTimeout(() => {
       setFadeOut(true);
-      setTimeout(() => {
+      hideTimer = setTimeout(() => {
+        app?.removeAttribute("inert");
         setShow(false);
         onFinish();
       }, 500); // Match this with the CSS transition time
-    };
-
-    if (document.readyState === "complete") {
-      // If already loaded, start the min display timer
-      // (don't immediately hide)
-    } else {
-      window.addEventListener("load", handleComplete);
-    }
+    }, 1200);
 
     return () => {
-      clearTimeout(minDisplayTime);
-      window.removeEventListener("load", handleComplete);
+      clearTimeout(fadeTimer);
+      clearTimeout(hideTimer);
+      app?.removeAttribute("inert");
     };
-  }, [onFinish]);
+    // Run once: the parent passes a new onFinish each render, which would restart the timer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   if (!show) return null;
 
