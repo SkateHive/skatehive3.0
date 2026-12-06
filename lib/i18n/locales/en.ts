@@ -15,6 +15,8 @@ export const en = {
     failed: "Could not open the post. Check the password.",
   },
   postPrivacy: {
+    previewPending: "Hive confirmed the change. Some previews still need updating.",
+    refreshPreviews: "Refresh previews",
     actions: "Post options",
     signInFollower: "Sign in with an approved Hive account to open this post.",
     heading: "Post privacy",

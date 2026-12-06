@@ -15,6 +15,8 @@ export const es = {
     failed: "No se pudo abrir la publicación. Revisa la contraseña.",
   },
   postPrivacy: {
+    previewPending: "Hive confirmó el cambio. Algunas vistas previas aún deben actualizarse.",
+    refreshPreviews: "Actualizar vistas previas",
     actions: "Opciones de la publicación",
     signInFollower: "Inicia sesión con una cuenta Hive aprobada para abrir esta publicación.",
     heading: "Privacidad de publicaciones",

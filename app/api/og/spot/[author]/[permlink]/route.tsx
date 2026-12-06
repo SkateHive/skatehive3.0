@@ -1,3 +1,4 @@
+import { getOgPost } from "@/lib/hive/ogPost";
 import { ImageResponse } from "next/og";
 import { NextRequest } from "next/server";
 import { parseSpotBody } from "@/lib/utils/parseSpotBody";
@@ -7,7 +8,7 @@ import { parseKmlDescription } from "@/lib/spotmap/parseKmlDescription";
 export const runtime = "edge";
 
 const OG_CACHE_HEADER =
-  "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800";
+  "public, max-age=0, s-maxage=300, must-revalidate";
 
 // Reserved author for spots imported from the Google My Maps KML feed.
 // Matches app/spot/[author]/[permlink]/page.tsx.
@@ -53,6 +54,7 @@ interface SpotCardData {
   created: string;
   image: string | null;
   found: boolean;
+  cacheable?: boolean;
 }
 
 function getRenderableImageUrl(value: unknown): string | null {
@@ -175,23 +177,7 @@ async function getKmlSpotData(permlink: string): Promise<SpotCardData | null> {
 }
 
 async function getHiveSpotData(author: string, permlink: string): Promise<SpotCardData | null> {
-  const res = await fetch("https://api.hive.blog", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    next: { revalidate: 86400 },
-    body: JSON.stringify({
-      jsonrpc: "2.0",
-      method: "condenser_api.get_content",
-      params: [author, permlink],
-      id: 1,
-    }),
-  });
-  if (!res.ok) return null;
-
-  const data = await res.json();
-  if (data.error) return null;
-  const post = data.result;
-  if (!post || !post.author) return null;
+  const { post, cacheable } = await getOgPost(author, permlink);
 
   const spot = parseSpotBody(post.body);
   const thumbnail = pickSpotThumbnail({
@@ -203,6 +189,7 @@ async function getHiveSpotData(author: string, permlink: string): Promise<SpotCa
   const description = stripEmoji(spot.description || "").slice(0, 200);
 
   return {
+    cacheable,
     name: stripEmoji(spot.name || post.title || "") || "Skate spot",
     authorLabel: `@${author}`,
     location: locationLine(spot.address, spot.lat, spot.lng),
@@ -502,7 +489,7 @@ export async function GET(
     return new ImageResponse(<SpotCard spot={spot} isFrame={isFrame} />, {
       width,
       height,
-      headers: { "Cache-Control": OG_CACHE_HEADER },
+      headers: { "Cache-Control": spot.found && spot.cacheable !== false ? OG_CACHE_HEADER : "no-store" },
     });
   } catch (err) {
     console.error("SPOT OG ERROR:", err);
@@ -531,7 +518,7 @@ export async function GET(
       {
         width,
         height,
-        headers: { "Cache-Control": OG_CACHE_HEADER },
+        headers: { "Cache-Control": "no-store" },
       },
     );
   }
