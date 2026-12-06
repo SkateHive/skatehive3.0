@@ -1,3 +1,4 @@
+import { publicPostPreview } from "@/lib/hive/privatePostPreview";
 import { postPrivacyUrl } from "@/lib/hive/postPrivacyUrl";
 import { useTranslations } from "@/lib/i18n/hooks";
 import { safeCopyToClipboard } from "@/lib/utils/clipboardUtils";
@@ -153,10 +154,11 @@ function stripDuplicateLeadingTitle(body: string, title: string): string {
 }
 
 export default function PostDetails({
-  post,
+  post: sourcePost,
   onOpenConversation, privateView,
 }: PostDetailsProps) {
   const privacy = useTranslations("postPrivacy");
+  const post = useMemo(() => publicPostPreview(sourcePost), [sourcePost]);
   const tPrivate = useTranslations("privateReader");
   const { title, author, body, created } = post;
   const safeUser = useMemo(
@@ -325,7 +327,7 @@ export default function PostDetails({
   }, [isAuthor, handleEditClick]);
 
   const router = useRouter();
-  const deletion = usePostDelete(post, {
+  const deletion = usePostDelete(sourcePost, {
     softPostUserId: softPost?.user.id,
     onDeleted: () =>
       router.push(`/user/${softPost?.user.handle || post.author}?view=magazine`),

@@ -86,7 +86,7 @@ function show(post) {
   el("review").hidden = false;
   el("identity").textContent = "@" + author + "/" + post.permlink;
   el("title").textContent = locked(post) ? "Publicação criptografada" : post.title;
-  el("excerpt").textContent = locked(post) ? "Só eu" : post.body.slice(0, 1200);
+  el("excerpt").textContent = locked(post) ? "Acesso restrito" : post.body.slice(0, 1200);
   el("action").textContent = locked(post) ? "Abrir com a chave de memo" : "Criptografar este post · Só eu";
 }
 
