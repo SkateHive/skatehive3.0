@@ -149,7 +149,8 @@ export default function useUserSnaps(username: string) {
                         : JSON.stringify(post.json_metadata || {})
                 }));
 
-                const mediaSnaps = discussions.filter((snap) => snap.author === username && isSnap(snap) && inScope(snap, "snaps") && belongsInGrid(snap) && !fetchedPermlinksRef.current.has(snap.permlink));
+                // A sealed private snap keeps only the container tag, not the community one.
+                const mediaSnaps = discussions.filter((snap) => snap.author === username && (isSnap(snap) || hasPrivateContent(snap)) && inScope(snap, "snaps") && belongsInGrid(snap) && !fetchedPermlinksRef.current.has(snap.permlink));
                 accumulated = [...accumulated, ...mediaSnaps];
                 mediaSnaps.forEach((snap) => fetchedPermlinksRef.current.add(snap.permlink));
 
