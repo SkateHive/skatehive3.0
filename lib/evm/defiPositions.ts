@@ -89,8 +89,11 @@ export interface DefiSummary {
   errors: DefiReadError[];
 }
 
-/** Resolve a USD price for a deposit token (lowercase address) — 0 when unknown. */
-export type PriceResolver = (tokenAddress: string, symbol: string) => number;
+/**
+ * Resolve a USD price for a deposit token (lowercase address) — 0 when unknown.
+ * May be async so the pool reads can start before the wallet prices are known.
+ */
+export type PriceResolver = (tokenAddress: string, symbol: string) => number | Promise<number>;
 
 export async function fetchMorpheusPosition(
   address: Address,
@@ -127,7 +130,7 @@ export async function fetchMorpheusPosition(
     const deposited = Number(formatUnits(depositedRaw, poolCfg.decimals));
     const withdrawUnlockAt = Number(lastStake) + Number(details[0]);
     const claimUnlockAt = Number(claimLockEnd);
-    const priceUsd = priceFor(poolCfg.token.toLowerCase(), poolCfg.symbol);
+    const priceUsd = await priceFor(poolCfg.token.toLowerCase(), poolCfg.symbol);
     if (!(priceUsd > 0)) throw new Error(`no ${poolCfg.symbol} price available — refusing to value the position at 0`);
     return {
       position: {
@@ -148,10 +151,11 @@ export async function fetchMorpheusPosition(
 }
 
 export async function fetchDefiPositions(address: Address, alchemyApiKey: string | undefined, priceFor: PriceResolver): Promise<DefiSummary> {
-  // Sequential on purpose: keeps the RPC burst small while the ERC-20 and NFT
-  // lookups are also in flight.
-  const results = [];
-  for (const poolCfg of MORPHEUS_POOLS) results.push(await fetchMorpheusPosition(address, poolCfg, alchemyApiKey, priceFor));
+  // Each pool's four reads go out as one batched RPC request, so running the
+  // pools side by side is two requests, not eight.
+  const results = await Promise.all(
+    MORPHEUS_POOLS.map((poolCfg) => fetchMorpheusPosition(address, poolCfg, alchemyApiKey, priceFor)),
+  );
   const positions = results.map((r) => r.position).filter((p): p is DefiPosition => !!p);
   const errors = results.map((r) => r.error).filter((e): e is DefiReadError => !!e);
   return { positions, totalUSD: positions.reduce((s, p) => s + p.valueUSD, 0), errors };
