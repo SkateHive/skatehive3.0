@@ -123,13 +123,22 @@ export function PortfolioProvider({
   // indistinguishable from an empty wallet here, and the caller committed both,
   // which is how a network blip blanked a portfolio that was valid in cache.
   const fetchPortfolio = useCallback(
-    async (walletAddress: string, signal: AbortSignal): Promise<FetchOutcome<PortfolioData>> => {
+    async (
+      walletAddress: string,
+      signal: AbortSignal,
+      fresh = false
+    ): Promise<FetchOutcome<PortfolioData>> => {
       // Session cache — skip network if we already fetched this session
       const inSession = getSessionCached(walletAddress);
       if (inSession) return { status: "success", data: inSession };
 
       try {
-        const response = await fetch(`/api/portfolio/${walletAddress}`, { signal });
+        // The route is cached at the CDN for a minute; a refresh (e.g. after a
+        // swap or an Earn deposit) adds a unique query so it skips that cache.
+        const url = fresh
+          ? `/api/portfolio/${walletAddress}?fresh=${Date.now()}`
+          : `/api/portfolio/${walletAddress}`;
+        const response = await fetch(url, { signal });
         const data = await response.json();
 
         if (!response.ok) {
@@ -187,9 +196,9 @@ export function PortfolioProvider({
 
         const idle: FetchOutcome<PortfolioData> = { status: "aborted" };
         const [ethOutcome, fcOutcome, ...verifiedOutcomes] = await Promise.all([
-          address ? fetchPortfolio(address, signal) : Promise.resolve(idle),
-          farcasterAddress ? fetchPortfolio(farcasterAddress, signal) : Promise.resolve(idle),
-          ...ethVerifiedAddresses.map((addr) => fetchPortfolio(addr, signal)),
+          address ? fetchPortfolio(address, signal, forceRefresh) : Promise.resolve(idle),
+          farcasterAddress ? fetchPortfolio(farcasterAddress, signal, forceRefresh) : Promise.resolve(idle),
+          ...ethVerifiedAddresses.map((addr) => fetchPortfolio(addr, signal, forceRefresh)),
         ]);
 
         // Ignore result if request was aborted (component unmounted / addresses changed)
