@@ -46,6 +46,8 @@ export async function POST(request: NextRequest) {
 
   revalidateTag(`hive-og:${author}/${permlink}`.slice(0, 256));
   for (const handle of [author, "@" + author]) {
+    revalidatePath(`/spot/${handle}/${permlink}`);
+    revalidatePath(`/api/og/spot/${handle}/${permlink}`);
     revalidatePath(`/post/${handle}/${permlink}`);
     revalidatePath(`/embed/${handle}/${permlink}`);
     revalidatePath(`/embed/${handle}/${permlink}/player`);

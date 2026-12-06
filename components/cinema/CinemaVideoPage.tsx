@@ -17,29 +17,15 @@ import NextLink from "next/link";
 
 import { FaFilm, FaArrowLeft, FaExternalLinkAlt, FaPlay } from "react-icons/fa";
 import { SiOdysee } from "react-icons/si";
-
-interface CinemaVideo {
-  slug: string;
-  title: string;
-  brand: string;
-  year: number | null;
-  embedUrl: string;
-  thumbnail: string;
-  description: string;
-  channel: string;
-  link: string;
-  soundtrack?: { part: string; song: string }[];
-  skaters?: string[];
-  dataSource?: string;
-  svsSlug?: string;
-}
+import type { CinemaListItem, CinemaVideo } from "@/lib/cinema/catalog";
+import { hiveThumbnail } from "@/lib/utils/hiveThumbnail";
 
 export default function CinemaVideoPage({
   video,
   relatedVideos,
 }: {
   video: CinemaVideo;
-  relatedVideos: CinemaVideo[];
+  relatedVideos: CinemaListItem[];
 }) {
   const [playingSong, setPlayingSong] = useState<number | null>(null);
   const [loadingSong, setLoadingSong] = useState<number | null>(null);
@@ -203,7 +189,7 @@ export default function CinemaVideoPage({
                 <ChakraLink key={rv.slug} as={NextLink} href={`/cinema/${rv.slug}`} _hover={{ textDecoration: "none" }}>
                   <HStack spacing={3} p={2} borderRadius="sm" _hover={{ bg: "whiteAlpha.50" }} transition="all 0.15s">
                     <Box w="100px" h="56px" flexShrink={0} borderRadius="sm" overflow="hidden" bg="background">
-                      <Image src={rv.thumbnail} alt={rv.title} w="100%" h="100%" objectFit="cover" />
+                      <Image src={hiveThumbnail(rv.thumbnail)} alt={rv.title} loading="lazy" w="100%" h="100%" objectFit="cover" />
                     </Box>
                     <VStack align="start" spacing={0} flex={1} minW={0}>
                       <Text fontFamily="mono" fontSize="xs" color="text" noOfLines={2} _hover={{ color: "primary" }}>

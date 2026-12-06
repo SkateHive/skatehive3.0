@@ -1,6 +1,8 @@
 "use client";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Discussion } from '@hiveio/dhive';
+import { inScope } from "@/public/private-magposts/scope.mjs";
+import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
 import HiveClient from '@/lib/hive/hiveclient';
 import { validateHiveUsernameFormat } from '@/lib/utils/hiveAccountUtils';
 import { filterAutoComments } from '@/lib/utils/postUtils';
@@ -45,6 +47,7 @@ export default function useUserSnaps(username: string) {
     // Extract media URLs from snap body content
     const extractMediaFromSnap = (snap: Discussion) => {
         try {
+            if (hasPrivateContent(snap)) return { images: [], videos: [], hasMedia: false };
             const body = snap.body || '';
             const allImages: string[] = [];
             const allVideos: string[] = [];
@@ -104,7 +107,7 @@ export default function useUserSnaps(username: string) {
         }
     };
 
-    const hasMedia = (snap: Discussion) => extractMediaFromSnap(snap).hasMedia;
+    const belongsInGrid = (snap: Discussion) => hasPrivateContent(snap) || extractMediaFromSnap(snap).hasMedia;
 
     const fetchUserSnapsFromHive = async (username: string, requestId: number): Promise<{ snaps: Discussion[]; exhausted: boolean; stale?: boolean }> => {
         try {
@@ -146,7 +149,7 @@ export default function useUserSnaps(username: string) {
                         : JSON.stringify(post.json_metadata || {})
                 }));
 
-                const mediaSnaps = discussions.filter((snap) => isSnap(snap) && hasMedia(snap) && !fetchedPermlinksRef.current.has(snap.permlink));
+                const mediaSnaps = discussions.filter((snap) => snap.author === username && isSnap(snap) && inScope(snap, "snaps") && belongsInGrid(snap) && !fetchedPermlinksRef.current.has(snap.permlink));
                 accumulated = [...accumulated, ...mediaSnaps];
                 mediaSnaps.forEach((snap) => fetchedPermlinksRef.current.add(snap.permlink));
 
@@ -189,7 +192,7 @@ export default function useUserSnaps(username: string) {
             const parsed = parseUserSnapsPage(data);
             if (!parsed) return { snaps: [], exhausted: true };
 
-            const mediaSnaps = parsed.items.filter((snap) => hasMedia(snap) && !fetchedPermlinksRef.current.has(snap.permlink));
+            const mediaSnaps = parsed.items.filter((snap) => belongsInGrid(snap) && !fetchedPermlinksRef.current.has(snap.permlink));
             mediaSnaps.forEach((snap) => fetchedPermlinksRef.current.add(snap.permlink));
             apiPageRef.current = page + 1;
 

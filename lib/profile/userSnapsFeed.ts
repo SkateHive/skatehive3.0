@@ -21,7 +21,9 @@ export function parseUserSnapsPage(data: any): { items: Discussion[]; hasNext: b
     .map((snap: any) => ({
       ...snap,
       json_metadata: snap.post_json_metadata
-        ? JSON.stringify(snap.post_json_metadata)
+        ? typeof snap.post_json_metadata === "string"
+          ? snap.post_json_metadata
+          : JSON.stringify(snap.post_json_metadata)
         : typeof snap.json_metadata === "string"
           ? snap.json_metadata
           : JSON.stringify(snap.json_metadata || {}),

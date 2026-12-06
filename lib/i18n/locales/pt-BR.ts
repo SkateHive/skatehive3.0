@@ -15,6 +15,8 @@ export const ptBR = {
     failed: "Não foi possível abrir o post. Confira a senha.",
   },
   postPrivacy: {
+    previewPending: "A Hive confirmou a alteração. Algumas prévias ainda precisam ser atualizadas.",
+    refreshPreviews: "Atualizar prévias",
     actions: "Opções do post",
     signInFollower: "Entre com a conta Hive aprovada para abrir este post.",
     heading: "Privacidade das publicações",
@@ -510,6 +512,7 @@ export const ptBR = {
     },
   },
   wallet: {
+    updating: 'Atualizando…',
     sendHive: 'Enviar HIVE',
     sendHBD: 'Enviar HBD',
     powerUp: 'Power Up HIVE',

@@ -3,6 +3,7 @@ import HiveClient from "@/lib/hive/hiveclient"
 import { useCallback, useEffect, useState } from "react"
 import { Discussion } from "@hiveio/dhive"
 import { filterAutoComments } from '@/lib/utils/postUtils'
+import { discussionToReplies } from '@/lib/hive/discussionTree'
 
 
 export interface ListCommentsParams {
@@ -46,6 +47,18 @@ async function fetchComments(
     }
 }
 
+// One bridge.get_discussion returns the whole thread; the per-level walk is
+// the fallback when a node fails or the result lacks the root.
+async function fetchCommentTree(author: string, permlink: string): Promise<Discussion[]> {
+    try {
+        const discussion = await HiveClient.call("bridge", "get_discussion", { author, permlink });
+        return discussionToReplies(discussion, author, permlink, filterAutoComments);
+    } catch (error) {
+        console.error("get_discussion failed, walking the replies:", error);
+        return fetchComments(author, permlink, true);
+    }
+}
+
 export function useComments(
     author: string,
     permlink: string,
@@ -59,29 +72,12 @@ export function useComments(
         setIsLoading(true);
         setError(null);
         try {
-            // Fetch the top level first and render it immediately — when
-            // recursive, nested replies are filled in per top-level comment
-            // below without blocking this initial render.
-            const topLevel = await fetchComments(author, permlink, false);
-            setComments(topLevel);
+            setComments(
+                recursive
+                    ? await fetchCommentTree(author, permlink)
+                    : await fetchComments(author, permlink, false)
+            );
             setIsLoading(false);
-
-            if (recursive) {
-                await Promise.all(
-                    topLevel.map(async (comment) => {
-                        if (!comment.children || comment.children <= 0) return;
-                        const replies = await fetchComments(comment.author, comment.permlink, true);
-                        const filteredReplies = filterAutoComments(replies);
-                        setComments((prev) =>
-                            prev.map((c) =>
-                                c.author === comment.author && c.permlink === comment.permlink
-                                    ? { ...c, replies: filteredReplies as any }
-                                    : c
-                            )
-                        );
-                    })
-                );
-            }
         } catch (err: any) {
             setError(err.message ? err.message : "Error loading comments");
             console.error(err);
