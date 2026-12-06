@@ -16,6 +16,12 @@ assert.strictEqual(
   "https://images.hive.blog/p/S5Eokt4BcQdk7EHeT1aYjzebg2hC7hkthT45eGLbn31bJ5Q9ftb8TvgB67rg3Yh1juwgS7G?format=match&mode=fit&width=160",
   "other formats keep their format"
 );
+const ODY = "https://thumbs.odycdn.com/2dcf63675a525f8db2916e96a76a7b7e.webp";
+assert.strictEqual(
+  hiveThumbnail(ODY),
+  `https://thumbnails.odycdn.com/optimize/s:160:0/quality:85/plain/${ODY}`,
+  "odysee covers use odysee's resizer (the hive proxy answers 403)"
+);
 assert.strictEqual(hiveThumbnail("/ogimage.png"), "/ogimage.png", "local paths pass through");
 
 assert.strictEqual(pickCover([GIF, JPG]), JPG, "prefers a still image");

@@ -30,6 +30,9 @@ export const isGifUrl = (url: string) => /\.gif\b/i.test(url);
 /** Proxied, resized cover URL. Relative or non-http URLs pass through. */
 export function hiveThumbnail(url: string, width = 160): string {
   if (!/^https?:\/\//i.test(url)) return url;
+  // images.hive.blog answers 403 for Odysee covers; Odysee has its own resizer.
+  if (/^https:\/\/thumbs\.odycdn\.com\//i.test(url))
+    return `https://thumbnails.odycdn.com/optimize/s:${width}:0/quality:85/plain/${url}`;
   const format = isGifUrl(url) ? "jpeg" : "match";
   const encoded = base58(new TextEncoder().encode(url));
   return `https://images.hive.blog/p/${encoded}?format=${format}&mode=fit&width=${width}`;
