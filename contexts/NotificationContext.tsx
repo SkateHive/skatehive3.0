@@ -8,11 +8,7 @@ import React, {
 } from "react";
 import useEffectiveHiveUser from "@/hooks/useEffectiveHiveUser";
 import { useUserbaseAuth } from "@/contexts/UserbaseAuthContext";
-import { Notifications } from "@hiveio/dhive";
-import {
-  fetchNewNotifications,
-  getLastReadNotificationDate,
-} from "@/lib/hive/client-functions";
+import { getUnreadNotifications } from "@/lib/hive/client-functions";
 import { parseHiveDate } from "@/lib/utils/hiveDate";
 
 /** App-owned notification (migration 0030) — things SkateHive decided, as
@@ -29,7 +25,6 @@ export interface AppNotification {
 }
 
 interface NotificationContextProps {
-  notifications: Notifications[];
   /** App notifications, newest first. Empty when signed out of userbase. */
   appNotifications: AppNotification[];
   appUnreadCount: number;
@@ -40,7 +35,6 @@ interface NotificationContextProps {
   markNotificationsAsRead: () => Promise<void>;
   /** Mark app notifications read: all of them, or a specific set. */
   markAppNotificationsAsRead: (ids?: string[]) => Promise<void>;
-  isLoading: boolean;
   farcasterEnabled: boolean;
   enableFarcasterNotifications: () => void;
   disableFarcasterNotifications: () => void;
@@ -61,9 +55,10 @@ export const NotificationProvider = ({
   // (NotificationProvider renders inside UserbaseAuthProvider — see
   // app/RootLayoutClient.tsx wrapping Providers.)
   const { user: userbaseUser } = useUserbaseAuth();
-  const [notifications, setNotifications] = useState<Notifications[]>([]);
+  // The list itself loads only on /notifications (NotificationsComp); every
+  // other page needs just the count, which one bridge call gives.
+  const [hiveUnreadCount, setHiveUnreadCount] = useState(0);
   const [lastReadDate, setLastReadDate] = useState("1970-01-01T00:00:00Z");
-  const [isLoading, setIsLoading] = useState(false);
   const [farcasterEnabled, setFarcasterEnabled] = useState(false);
   const [appNotifications, setAppNotifications] = useState<AppNotification[]>([]);
   const [appUnreadCount, setAppUnreadCount] = useState(0);
@@ -103,27 +98,17 @@ export const NotificationProvider = ({
     const appTask = refreshAppNotifications();
 
     if (!effectiveUser) {
-      setNotifications([]);
+      setHiveUnreadCount(0);
       setLastReadDate("1970-01-01T00:00:00Z");
       await appTask;
       return;
     }
 
-    setIsLoading(true);
-    try {
-      const [notifs, lastRead] = await Promise.all([
-        fetchNewNotifications(effectiveUser),
-        getLastReadNotificationDate(effectiveUser),
-      ]);
-      setNotifications(notifs);
-      setLastReadDate((prev) =>
-        parseHiveDate(lastRead) > parseHiveDate(prev) ? lastRead : prev
-      );
-    } catch (error) {
-      // Error handled silently for production
-    } finally {
-      setIsLoading(false);
-    }
+    const { lastRead, unread } = await getUnreadNotifications(effectiveUser);
+    setHiveUnreadCount(unread);
+    setLastReadDate((prev) =>
+      parseHiveDate(lastRead) > parseHiveDate(prev) ? lastRead : prev
+    );
     await appTask;
   }, [effectiveUser, refreshAppNotifications]);
 
@@ -166,6 +151,7 @@ export const NotificationProvider = ({
     // Update the last read date to now
     const now = new Date().toISOString();
     setLastReadDate(now);
+    setHiveUnreadCount(0);
 
     // Here you could also make an API call to persist this on the server
     // For now, this will just update the local state
@@ -179,21 +165,9 @@ export const NotificationProvider = ({
     setFarcasterEnabled(false);
   }, []);
 
-  // Memoize the notification count calculation to avoid recalculating on every render
-  const newNotificationCount = useMemo(() => {
-    const hiveUnread =
-      !notifications || notifications.length === 0
-        ? 0
-        : notifications.filter(
-            (notification) =>
-              parseHiveDate(notification.date).getTime() >
-              parseHiveDate(lastReadDate).getTime()
-          ).length;
-
-    // One badge for both sources — a user shouldn't have to know which half of
-    // the system a notification came from to notice it.
-    return hiveUnread + appUnreadCount;
-  }, [notifications, lastReadDate, appUnreadCount]);
+  // One badge for both sources — a user shouldn't have to know which half of
+  // the system a notification came from to notice it.
+  const newNotificationCount = hiveUnreadCount + appUnreadCount;
 
   // Load notifications when user changes
   useEffect(() => {
@@ -202,7 +176,6 @@ export const NotificationProvider = ({
 
   const value = useMemo(
     () => ({
-      notifications,
       appNotifications,
       appUnreadCount,
       newNotificationCount,
@@ -210,13 +183,11 @@ export const NotificationProvider = ({
       refreshNotifications,
       markNotificationsAsRead,
       markAppNotificationsAsRead,
-      isLoading,
       farcasterEnabled,
       enableFarcasterNotifications,
       disableFarcasterNotifications,
     }),
     [
-      notifications,
       appNotifications,
       appUnreadCount,
       newNotificationCount,
@@ -224,7 +195,6 @@ export const NotificationProvider = ({
       refreshNotifications,
       markNotificationsAsRead,
       markAppNotificationsAsRead,
-      isLoading,
       farcasterEnabled,
       enableFarcasterNotifications,
       disableFarcasterNotifications,
