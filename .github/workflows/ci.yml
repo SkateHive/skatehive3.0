@@ -29,6 +29,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm run type-check
+      - run: pnpm run test:privacy
 
   lint:
     name: Lint

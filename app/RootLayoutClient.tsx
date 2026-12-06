@@ -118,34 +118,12 @@ function SiteLayout({
     }
   }, []);
 
-  // Only show splash screen after hydration to avoid SSR/client mismatch
-  if (!isHydrated) {
-    return (
-      <>
-        <Providers>
-          <NotificationProvider>
-            <InnerLayout
-              searchProps={{ isSearchOpen, setIsSearchOpen }}
-              airdropProps={{
-                isAirdropOpen,
-                onAirdropOpen,
-                onAirdropClose,
-                leaderboardData,
-              }}
-            >
-              {children}
-            </InnerLayout>
-          </NotificationProvider>
-        </Providers>
-      </>
-    );
-  }
-
-  if (loading) return <SplashScreen onFinish={() => setLoading(false)} />;
-
+  // The splash is an overlay on the already mounted tree: swapping the tree for
+  // it remounted every provider and repeated all first-load requests.
   return (
     <>
-      <InitFrameSDK />
+      {isHydrated && loading && <SplashScreen onFinish={() => setLoading(false)} />}
+      {!loading && <InitFrameSDK />}
       <Providers>
         <NotificationProvider>
           <InnerLayout
