@@ -1,4 +1,5 @@
 import { useAioha } from "@aioha/react-ui";
+import { useQueryClient } from "@tanstack/react-query";
 import { KeyTypes } from "@aioha/aioha";
 import { KeychainSDK, KeychainKeyTypes } from "keychain-sdk";
 import { Operation } from "@hiveio/dhive";
@@ -36,6 +37,7 @@ function extractHiveRPCMessage(err: unknown): string {
 
 export function useWalletActions() {
   const { user, aioha } = useAioha();
+  const queryClient = useQueryClient();
 
   const handleConfirm = async (
     amount: number,
@@ -153,6 +155,11 @@ export function useWalletActions() {
           KeyTypes.Active
         );
         break;
+    }
+
+    if (actionType === "Power Up" || actionType === "Delegate") {
+      // Hive Power changed (both sides of a delegation); drop every cached useHivePower value.
+      queryClient.invalidateQueries({ queryKey: ["hive-power"] });
     }
 
     return result;

@@ -507,6 +507,7 @@ export default async function PostPageRoute({
   let ssrTitle = "";
   let ssrDescription = "";
   let ssrAuthor = "";
+  let initialPost: Awaited<ReturnType<typeof loadPost>> = null;
   try {
     const post = await loadPost(decodedAuthor, decodedPermlink);
     if (!post) {
@@ -514,6 +515,8 @@ export default async function PostPageRoute({
       // error state. The catch below swallows this (rethrowing only redirects).
       throw new Error("post-not-found");
     }
+    // Private posts are decrypted on the client, so they still load there.
+    if (!hasPrivateContent(post)) initialPost = post;
     const cleanedBody = cleanTextForDescription(post.body || "");
     const parsedMetadata = parseJsonMetadata(post.json_metadata);
     let bannerImage = FALLBACK_IMAGE;
@@ -715,7 +718,11 @@ export default async function PostPageRoute({
           <p>{ssrDescription}</p>
         </div>
       )}
-      <PostPage author={cleanedAuthor} permlink={decodedPermlink} />
+      <PostPage
+        author={cleanedAuthor}
+        permlink={decodedPermlink}
+        initialPost={initialPost ?? undefined}
+      />
     </>
   );
 }

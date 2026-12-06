@@ -15,6 +15,8 @@ export const lg = {
     failed: "Ekiwandiiko tekigguse. Kebera ekigambo ekyama.",
   },
   postPrivacy: {
+    previewPending: "Hive ekakasizza enkyukakyuka. Ebimu ku bifaananyi ebisookerwako birinda okuzza obuggya.",
+    refreshPreviews: "Zza obuggya ebifaananyi ebisookerwako",
     actions: "Ebyokulonda ku kiwandiiko",
     signInFollower: "Yingira n’akawunti ya Hive ekkiriziddwa okusoma ekiwandiiko kino.",
     heading: "Ekyama ky’ebiwandiiko",
@@ -512,6 +514,7 @@ export const lg = {
     },
   },
   wallet: {
+    updating: 'Updating…',
     sendHive: 'Tumira HIVE',
     sendHBD: 'Tumira HBD',
     powerUp: 'Power Up HIVE',

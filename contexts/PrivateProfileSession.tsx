@@ -6,6 +6,7 @@ import useEffectiveHiveUser from "@/hooks/useEffectiveHiveUser";
 import HiveClient from "@/lib/hive/hiveclient";
 import { getPost } from "@/lib/hive/client-functions";
 import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
+import { inScope } from "@/public/private-magposts/scope.mjs";
 import { openPost } from "@/lib/hive/privatePost";
 
 type Plain = Awaited<ReturnType<typeof openPost>>;
@@ -21,6 +22,7 @@ type Session = {
   ) => Plain | undefined;
   unlock: () => Promise<void>;
   lock: () => void;
+  lockPost: (permlink: string) => void;
 };
 const Context = createContext<Session | null>(null);
 export const usePrivateProfile = () => useContext(Context);
@@ -48,6 +50,7 @@ function SessionState({
   const entries = useRef(new Map<string, Entry>());
   const generation = useRef(0);
   const running = useRef(false);
+  const individuallyLocked = useRef(new Set<string>());
   const [count, setCount] = useState(0);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState(false);
@@ -65,8 +68,16 @@ function SessionState({
     setDone(false);
     setError("");
   }
+  function lockPost(permlink: string) {
+    if (entries.current.delete(permlink)) {
+      individuallyLocked.current.add(permlink);
+      setCount(entries.current.size);
+      setDone(false);
+    }
+  }
   async function unlock() {
     if (!owner || running.current) return;
+    individuallyLocked.current.clear();
     const run = ++generation.current;
     running.current = true;
     setBusy(true);
@@ -90,15 +101,8 @@ function SessionState({
           for (const row of page) {
             if (run !== generation.current) return;
             if (row.author !== owner || !hasPrivateContent(row)) continue;
-            if (
-              sort === "comments" &&
-              !(
-                row.depth === 1 &&
-                row.parent_author === "peak.snaps" &&
-                row.parent_permlink?.startsWith("snap-container-")
-              )
-            )
-              continue;
+            if (!inScope(row, sort === "comments" ? "snaps" : "posts")) continue;
+            if (individuallyLocked.current.has(row.permlink)) continue;
             if (entries.current.get(row.permlink)?.body === row.body) continue;
             const post = await getPost(owner, row.permlink);
             if (run !== generation.current) return;
@@ -122,7 +126,7 @@ function SessionState({
           seen.add(cursor);
         }
       }
-      if (run === generation.current) setDone(true);
+      if (run === generation.current) setDone(individuallyLocked.current.size === 0);
     } catch (err) {
       if (run === generation.current)
         setError(err instanceof Error ? err.message : String(err));
@@ -141,7 +145,7 @@ function SessionState({
   };
   return (
     <Context.Provider
-      value={{ owner, count, busy, done, error, read, lock, unlock }}
+      value={{ owner, count, busy, done, error, read, lock, lockPost, unlock }}
     >
       {children}
     </Context.Provider>

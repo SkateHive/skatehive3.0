@@ -1,9 +1,9 @@
 "use client";
 
-import { Flex, Box } from "@chakra-ui/react";
+import { Flex, Box, useBreakpointValue } from "@chakra-ui/react";
 import SnapList from "@/components/homepage/SnapList";
 import { ErrorBoundaryWithReport } from "@/components/shared/ErrorBoundary";
-import RightSidebar from "@/components/layout/RightSideBar";
+import dynamic from "next/dynamic";
 import { useState } from "react";
 import { Discussion } from "@hiveio/dhive";
 import Conversation from "@/components/homepage/Conversation";
@@ -12,6 +12,10 @@ import { useSnaps } from "@/hooks/useSnaps";
 import { HIVE_CONFIG } from "@/config/app.config";
 import type { FeaturedSpot } from "@/lib/spotmap/featured";
 
+// Loaded only from md up: on mobile it is hidden, and mounting it would still
+// fetch ranked posts, HiveHub stats and the user location.
+const RightSidebar = dynamic(() => import("@/components/layout/RightSideBar"), { ssr: false });
+
 interface HomePageClientProps {
   /**
    * Optional SSR-rendered spot for the "Discover a spot" widget. Lets
@@ -19,9 +23,11 @@ interface HomePageClientProps {
    * paint instead of a loading skeleton.
    */
   initialFeaturedSpot?: FeaturedSpot | null;
+  /** Feed page 1 fetched on the server (ISR), so the cards are in the HTML. */
+  initialSnaps?: Discussion[] | null;
 }
 
-export default function HomePageClient({ initialFeaturedSpot }: HomePageClientProps = {}) {
+export default function HomePageClient({ initialFeaturedSpot, initialSnaps }: HomePageClientProps = {}) {
   const thread_author = HIVE_CONFIG.THREADS.AUTHOR;
   const thread_permlink = HIVE_CONFIG.THREADS.PERMLINK;
 
@@ -40,7 +46,9 @@ export default function HomePageClient({ initialFeaturedSpot }: HomePageClientPr
     setNewComment(newComment as Discussion);
   };
 
-  const snaps = useSnaps();
+  const snaps = useSnaps(initialSnaps);
+  // false on the server and first render (ssr default), so mobile never mounts it.
+  const isDesktop = useBreakpointValue({ base: false, md: true });
 
   return (
     <Flex direction={{ base: "column", md: "row" }} justifyContent="center">
@@ -91,8 +99,8 @@ export default function HomePageClient({ initialFeaturedSpot }: HomePageClientPr
         )}
       </Box>
 
-      <Box display={{ base: "none", md: "block", lg: "block" }}>
-        <RightSidebar initialFeaturedSpot={initialFeaturedSpot} />
+      <Box display={{ base: "none", md: "block", lg: "block" }} w="400px">
+        {isDesktop && <RightSidebar initialFeaturedSpot={initialFeaturedSpot} />}
       </Box>
       {isOpen && (
         <SnapReplyModal

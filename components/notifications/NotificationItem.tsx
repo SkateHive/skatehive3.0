@@ -13,11 +13,8 @@ import {
 } from "@chakra-ui/react";
 import { Discussion, Notifications } from "@hiveio/dhive";
 import { useState, useEffect, useRef, useCallback } from "react";
-import {
-  getPost,
-  checkFollow,
-  changeFollow,
-} from "../../lib/hive/client-functions";
+import { checkFollow, changeFollow } from "../../lib/hive/client-functions";
+import { loadPost } from "@/lib/hive/postBatch";
 import { parseJsonMetadata, getImageUrls } from "@/lib/hive/metadata-utils";
 import { fetchComments } from "../../lib/hive/fetchComments";
 import SnapComposer from "../homepage/SnapComposer";
@@ -89,7 +86,6 @@ export default function NotificationItem({
   const [originalApp, setOriginalApp] = useState("");
   const [isFollowingBack, setIsFollowingBack] = useState(false);
 
-  const postCache = useRef<Record<string, Discussion>>({});
   const containerRef = useRef<HTMLDivElement>(null);
 
   /**
@@ -139,18 +135,8 @@ export default function NotificationItem({
     return { previewUrl, inlineImageUrl, videoSourceUrl };
   }, []);
 
-  /**
-   * Fetch and cache a post by author/permlink
-   */
-  const fetchAndCachePost = useCallback(async (author: string, permlink: string): Promise<Discussion> => {
-    const cacheKey = `${author}_${permlink}`;
-    if (postCache.current[cacheKey]) {
-      return postCache.current[cacheKey];
-    }
-    const post = await getPost(author, permlink);
-    postCache.current[cacheKey] = post;
-    return post;
-  }, []);
+  // loadPost batches the posts of all items on screen into one call and caches them.
+  const fetchAndCachePost = loadPost;
 
   /**
    * Get the root post by traversing up the parent chain
@@ -158,13 +144,11 @@ export default function NotificationItem({
   /**
    * Check if a post is a "snap container" (a holder post for snap comments)
    */
+  // Judged from the parent reference, so a container is never fetched.
   const isSnapContainer = useCallback((post: Discussion): boolean => {
-    // Snap containers typically have specific authors or patterns
     const containerAuthors = ['peak.snaps', 'snaps', 'hive.snaps'];
-    const isContainer = containerAuthors.includes(post.author) || 
-                        post.permlink?.includes('snap-container') ||
-                        post.title?.includes('Snaps Container');
-    return isContainer;
+    return containerAuthors.includes(post.parent_author) ||
+      post.parent_permlink?.includes('snap-container');
   }, []);
 
   /**
@@ -183,13 +167,8 @@ export default function NotificationItem({
     
     // If we want the parent (for reply notifications)
     if (preferParent && notificationPost.parent_author && notificationPost.parent_permlink) {
-      const parentPost = await fetchAndCachePost(
-        notificationPost.parent_author,
-        notificationPost.parent_permlink
-      );
-      
       // Check if parent is a snap container
-      if (isSnapContainer(parentPost)) {
+      if (isSnapContainer(notificationPost)) {
         debugLog("[notifications] Parent is a snap container, using notification post instead");
         // The notification post is likely a comment with actual content
         return { 
@@ -197,6 +176,11 @@ export default function NotificationItem({
           strategy: "notification post (parent is container)" 
         };
       }
+
+      const parentPost = await fetchAndCachePost(
+        notificationPost.parent_author,
+        notificationPost.parent_permlink
+      );
 
       const parentMedia = getMediaFromPost(parentPost);
       const hasParentMedia = parentMedia.previewUrl || parentMedia.inlineImageUrl;
@@ -223,18 +207,19 @@ export default function NotificationItem({
     }
 
     // Try to get parent if exists and has media
-    if (notificationPost.parent_author && notificationPost.parent_permlink) {
+    // Skip container posts
+    if (
+      notificationPost.parent_author &&
+      notificationPost.parent_permlink &&
+      !isSnapContainer(notificationPost)
+    ) {
       const parentPost = await fetchAndCachePost(
         notificationPost.parent_author,
         notificationPost.parent_permlink
       );
-
-      // Skip container posts
-      if (!isSnapContainer(parentPost)) {
-        const parentMedia = getMediaFromPost(parentPost);
-        if (parentMedia.previewUrl || parentMedia.inlineImageUrl) {
-          return { mediaSource: parentPost, strategy: "parent post (fallback)" };
-        }
+      const parentMedia = getMediaFromPost(parentPost);
+      if (parentMedia.previewUrl || parentMedia.inlineImageUrl) {
+        return { mediaSource: parentPost, strategy: "parent post (fallback)" };
       }
     }
 
@@ -306,12 +291,11 @@ export default function NotificationItem({
           previewStrategy = voteResult.strategy;
           
           // Set parent for context display
-          if (notificationPost.parent_author && notificationPost.parent_permlink) {
-            const voteParent = await fetchAndCachePost(
+          if (notificationPost.parent_author && !isSnapContainer(notificationPost)) {
+            setParentPost(await fetchAndCachePost(
               notificationPost.parent_author,
               notificationPost.parent_permlink
-            );
-            setParentPost(isSnapContainer(voteParent) ? notificationPost : voteParent);
+            ));
           } else {
             setParentPost(notificationPost);
           }
@@ -325,7 +309,7 @@ export default function NotificationItem({
           mediaSourcePost = replyResult.mediaSource;
           previewStrategy = replyResult.strategy;
           
-          if (notificationPost.parent_author && notificationPost.parent_permlink) {
+          if (notificationPost.parent_author && !isSnapContainer(notificationPost)) {
             const replyParent = await fetchAndCachePost(
               notificationPost.parent_author,
               notificationPost.parent_permlink
@@ -344,7 +328,7 @@ export default function NotificationItem({
           mediaSourcePost = replyCommentResult.mediaSource;
           previewStrategy = replyCommentResult.strategy;
           
-          if (notificationPost.parent_author && notificationPost.parent_permlink) {
+          if (notificationPost.parent_author && !isSnapContainer(notificationPost)) {
             const commentParent = await fetchAndCachePost(
               notificationPost.parent_author,
               notificationPost.parent_permlink

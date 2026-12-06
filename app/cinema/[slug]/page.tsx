@@ -2,32 +2,16 @@ import { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { APP_CONFIG } from "@/config/app.config";
 import { safeJsonLdStringify } from "@/lib/utils/safeJsonLd";
-import cinemaData from "@/public/data/cinema.json";
 import CinemaVideoPage from "@/components/cinema/CinemaVideoPage";
 import CinemaContent from "@/components/cinema/CinemaContent";
+import {
+  cinemaBrands as brands,
+  cinemaList,
+  cinemaVideos as videos,
+  toListItem,
+} from "@/lib/cinema/catalog";
 
 const BASE_URL = APP_CONFIG.BASE_URL;
-
-interface CinemaVideo {
-  slug: string;
-  title: string;
-  brand: string;
-  year: number | null;
-  embedUrl: string;
-  thumbnail: string;
-  description: string;
-  channel: string;
-  link: string;
-  soundtrack?: { part: string; song: string }[];
-  skaters?: string[];
-  cast?: string[];
-  type?: string;
-  dataSource?: string;
-  svsSlug?: string;
-}
-
-const videos = cinemaData.videos as CinemaVideo[];
-const brands = cinemaData.brands as string[];
 
 function brandSlug(brand: string): string {
   return brand.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -164,7 +148,7 @@ export default async function CinemaSlugPage({
     return (
       <>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(jsonLd) }} />
-        <CinemaContent initialBrand={brandName} />
+        <CinemaContent initialBrand={brandName} videos={cinemaList} brands={brands} />
       </>
     );
   }
@@ -173,7 +157,10 @@ export default async function CinemaSlugPage({
   const video = videos.find((v) => v.slug === slug);
   if (!video) notFound();
 
-  const relatedVideos = videos.filter((v) => v.brand === video.brand && v.slug !== video.slug).slice(0, 8);
+  const relatedVideos = videos
+    .filter((v) => v.brand === video.brand && v.slug !== video.slug)
+    .slice(0, 8)
+    .map(toListItem);
 
   const jsonLd = {
     "@context": "https://schema.org",
