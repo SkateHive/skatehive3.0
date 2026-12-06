@@ -279,10 +279,14 @@ export async function GET(
         coingeckoUsd: coingeckoEthPriceUsd,
         upstreamUsd: upstreamEthPriceUsd(upstreamTokens(keepkey.rawData)),
       });
+      // Both sources down: an error, so the Art tab doesn't claim the wallet has no NFTs.
+      if (!keepkey.ok && !baseNFTs) {
+        return NextResponse.json({ message: "Failed to load NFTs" }, { status: 502 });
+      }
       const rawNfts = Array.isArray(keepkey.rawData.nfts) ? keepkey.rawData.nfts : [];
       return NextResponse.json(
         { nfts: transformNfts([...rawNfts, ...(baseNFTs ?? [])], ethPrice.priceUsd ?? 0) },
-        { headers: keepkey.ok && baseNFTs ? CACHE_HEADERS : undefined },
+        { headers: keepkey.ok && baseNFTs && coingeckoEthPriceUsd !== null ? CACHE_HEADERS : undefined },
       );
     }
 
@@ -292,10 +296,8 @@ export async function GET(
     const nativeBalancesPromise = isEvmAddress
       ? fetchNativeEthBalances(address as Address, alchemyApiKey)
       : Promise.resolve([]);
-    // Only queried when there is a balance to price.
-    const coingeckoEthPricePromise = nativeBalancesPromise.then((balances) =>
-      balances.some((b) => b.balance > 0) ? fetchCoinGeckoEthPriceUsd() : null,
-    );
+    // Always: WETH and stETH are priced from it even with no native ETH (fetch-cached for 60 s).
+    const coingeckoEthPricePromise = fetchCoinGeckoEthPriceUsd();
     const erc20Promise = isEvmAddress
       ? fetchErc20Balances(address as Address, alchemyApiKey)
       : Promise.resolve([]);
@@ -578,6 +580,7 @@ export async function GET(
       (!isEvmAddress || nativeBalances.length === SUPPORTED_NATIVE_ETH_CHAIN_IDS.size) &&
       defi.errors.length === 0 &&
       tokenReadErrors.length === 0 &&
+      coingeckoEthPriceUsd !== null &&
       coingeckoPrices.every((p) => p.failed === 0); // a 429 leaves upstream prices: do not cache those
     return NextResponse.json(transformedData, {
       headers: complete ? CACHE_HEADERS : undefined,

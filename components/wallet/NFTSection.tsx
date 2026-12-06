@@ -195,6 +195,7 @@ export default function NFTSection() {
   // Fetch Skatehive DAO NFTs from Nouns Builder subgraph
   useEffect(() => {
     if (!address) return;
+    setDaoNFTs([]); // same as below: no other wallet's NFTs while this one loads
     fetch(`/api/dao/tokens/${address}`)
       .then((r) => r.json())
       .then((data) => { if (data.nfts) setDaoNFTs(data.nfts); })

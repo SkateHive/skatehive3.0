@@ -81,6 +81,9 @@ void (async () => {
   try {
     const r = await fetchTokenPricesUsd(8453, ["0x0000000000000000000000000000000000000001"]);
     assert.deepEqual(r, { prices: {}, failed: 1 });
+    globalThis.fetch = (async () => new Response("unknown contract", { status: 400 })) as typeof fetch;
+    const unknown = await fetchTokenPricesUsd(8453, ["0x0000000000000000000000000000000000000001"]);
+    assert.deepEqual(unknown, { prices: {}, failed: 0 }, "a 400 is permanent, not a failure that blocks caching");
   } finally {
     globalThis.fetch = realFetch;
   }

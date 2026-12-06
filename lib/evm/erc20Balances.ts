@@ -86,6 +86,8 @@ export async function fetchTokenPricesUsd(
     try {
       const url = `https://api.coingecko.com/api/v3/simple/token_price/${platform}?contract_addresses=${chunk.join(",")}&vs_currencies=usd`;
       const res = await fetch(url, { headers: { accept: "application/json" }, next: { revalidate: 60 } });
+      // 400 = a contract CoinGecko doesn't know; permanent, so it must not block caching forever.
+      if (res.status === 400) return;
       if (!res.ok) throw new Error(`CoinGecko HTTP ${res.status}`);
       const data = (await res.json()) as Record<string, { usd?: number }>;
       for (const [addr, v] of Object.entries(data)) {
