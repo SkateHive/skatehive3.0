@@ -145,3 +145,95 @@ export const getSortConfig = (value: SortOption): SortOptionConfig =>
 /** The two "who is still missing X" views show ✅/❌ instead of a position. */
 export const isCheckSort = (value: SortOption): boolean =>
   getSortConfig(value).group === "checks";
+
+/** How many rows the table shows for any sort. */
+export const LEADERBOARD_ROWS = 50;
+
+function compareSkaters(sortBy: SortOption, a: SkaterData, b: SkaterData): number {
+  switch (sortBy) {
+    case "points":
+      return b.points - a.points;
+    case "power":
+      return b.hp_balance + b.max_voting_power_usd - (a.hp_balance + a.max_voting_power_usd);
+    case "posts":
+      return b.posts_score - a.posts_score;
+    case "nfts":
+      return b.skatehive_nft_balance - a.skatehive_nft_balance;
+    case "gnars":
+      return b.gnars_votes - a.gnars_votes;
+    case "donations":
+      return b.giveth_donations_usd - a.giveth_donations_usd;
+    case "hive":
+      return b.hive_balance - a.hive_balance;
+    case "eth": {
+      // Active skaters without an ETH address first, then by activity.
+      const aHasEth = hasEthAddress(a);
+      const bHasEth = hasEthAddress(b);
+      if (aHasEth === bHasEth) return b.posts_score - a.posts_score;
+      return aHasEth ? 1 : -1;
+    }
+    case "gnars_balance":
+      return b.gnars_balance - a.gnars_balance;
+    case "witness": {
+      // Active skaters who have not voted for the witness first. The API sends
+      // null for some donors: compare as booleans, or null vs false makes the
+      // comparator inconsistent and the order depends on the input order.
+      const aVoted = Boolean(a.has_voted_in_witness);
+      const bVoted = Boolean(b.has_voted_in_witness);
+      if (aVoted === bVoted) return b.posts_score - a.posts_score;
+      return aVoted ? 1 : -1;
+    }
+    case "last_updated":
+      return new Date(b.last_updated).getTime() - new Date(a.last_updated).getTime();
+    default:
+      return 0;
+  }
+}
+
+/** The rows the table shows for a sort. */
+export function rankSkaters(skaters: SkaterData[], sortBy: SortOption): SkaterData[] {
+  const config = getSortConfig(sortBy);
+  // A sparse metric should not pad the ranking with skaters who have none of
+  // it: only 18 skaters hold a Skatehive NFT, so that view is 18 rows, not 50
+  // with 32 zeros. The checklists are exempt - they rank by what is missing.
+  const eligible =
+    config.coverage === "hasValue" && config.countsSkater
+      ? skaters.filter(config.countsSkater)
+      : skaters;
+  return [...eligible]
+    .sort((a, b) => compareSkaters(config.value, a, b))
+    .slice(0, LEADERBOARD_ROWS);
+}
+
+export interface LeaderboardStats {
+  total: number;
+  /** Skaters with points above zero. */
+  scored: number;
+  /** How many skaters each counting sort covers. */
+  coverage: Partial<Record<SortOption, number>>;
+}
+
+/**
+ * Everything the page needs from the full list (1,860 skaters): the rows any
+ * sort can show (about 270) and the counts. Rows keep the input order, so
+ * ties rank exactly as they would in the full list (the sort is stable).
+ */
+export function summarizeLeaderboard(skaters: SkaterData[]): {
+  rows: SkaterData[];
+  stats: LeaderboardStats;
+} {
+  const shown = new Set<SkaterData>();
+  const coverage: LeaderboardStats["coverage"] = {};
+  for (const option of SORT_OPTIONS) {
+    for (const skater of rankSkaters(skaters, option.value)) shown.add(skater);
+    if (option.countsSkater) coverage[option.value] = skaters.filter(option.countsSkater).length;
+  }
+  return {
+    rows: skaters.filter((skater) => shown.has(skater)),
+    stats: {
+      total: skaters.length,
+      scored: skaters.filter((skater) => skater.points > 0).length,
+      coverage,
+    },
+  };
+}
