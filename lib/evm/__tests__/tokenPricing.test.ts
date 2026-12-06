@@ -73,4 +73,16 @@ assert.equal(
   0,
 );
 
-console.log("tokenPricing: all assertions passed");
+// A CoinGecko 429 is counted, so the route keeps that answer out of the CDN cache.
+void (async () => {
+  const { fetchTokenPricesUsd } = await import("../erc20Balances");
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async () => new Response("rate limited", { status: 429 })) as typeof fetch;
+  try {
+    const r = await fetchTokenPricesUsd(8453, ["0x0000000000000000000000000000000000000001"]);
+    assert.deepEqual(r, { prices: {}, failed: 1 });
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+  console.log("tokenPricing: all assertions passed");
+})().catch((e) => { console.error(e); process.exit(1); });

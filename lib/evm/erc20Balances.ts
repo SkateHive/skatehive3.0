@@ -67,12 +67,17 @@ interface TokenMetadata { symbol?: string | null; name?: string | null; decimals
 /**
  * CoinGecko USD prices for the given contracts (see lib/evm/tokenPricing.ts
  * for which ones are worth asking). Batches run in parallel. Free tier; a
- * failed batch just leaves those tokens to the caller's fallbacks.
+ * failed batch leaves those tokens to the caller's fallbacks and counts in
+ * `failed`, so the caller can keep that answer out of the CDN cache.
  */
-export async function fetchTokenPricesUsd(chainId: number, addresses: string[]): Promise<Record<string, number>> {
+export async function fetchTokenPricesUsd(
+  chainId: number,
+  addresses: string[],
+): Promise<{ prices: Record<string, number>; failed: number }> {
   const platform = erc20Chains.find((c) => c.chainId === chainId)?.coingeckoPlatform;
   const out: Record<string, number> = {};
-  if (!platform) return out;
+  let failed = 0;
+  if (!platform) return { prices: out, failed };
   // Small batches: one bad/unknown contract in a long list makes CoinGecko
   // answer 400 for the whole request.
   const batches: string[][] = [];
@@ -87,10 +92,11 @@ export async function fetchTokenPricesUsd(chainId: number, addresses: string[]):
         if (typeof v?.usd === "number" && v.usd > 0) out[addr.toLowerCase()] = v.usd;
       }
     } catch (error) {
+      failed++;
       console.warn(`[Portfolio API] CoinGecko token prices failed on ${platform} (batch ${b + 1}):`, error instanceof Error ? error.message : error);
     }
   }));
-  return out;
+  return { prices: out, failed };
 }
 
 /** Balances and metadata only; prices start at 0 and are filled by the caller. */

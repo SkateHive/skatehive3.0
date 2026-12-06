@@ -504,7 +504,7 @@ export async function GET(
           chainId: t.chainId,
           address: t.address,
           upstreamUsd: upstreamPrice(t.network, t.address),
-          coingeckoUsd: coingeckoPrices[i][t.address],
+          coingeckoUsd: coingeckoPrices[i].prices[t.address],
           ethPriceUsd,
         });
         byKey.set(k, erc20ToToken({ ...t, price, balanceUSD: t.balance * price }));
@@ -514,7 +514,7 @@ export async function GET(
       `[Portfolio API] ERC-20 merge for ${address}: upstream=${upstreamErc20.length} ` +
         erc20Results.map((r) => `${r.network}:${r.ok ? r.tokens.length : "FAILED"}`).join(",") +
         ` → overrides=${onChainOverrides} new=${onChainNew}` +
-        ` coingecko=${coingeckoPrices.map((p) => Object.keys(p).length).join(",")}`,
+        ` coingecko=${coingeckoPrices.map((p) => Object.keys(p.prices).length).join(",")}`,
     );
     const mergedTokens = [...byKey.values(), ...nativeEthTokens];
     walletPricesReady({ tokens: mergedTokens, ethPriceUsd });
@@ -577,7 +577,8 @@ export async function GET(
       erc20Results.every((r) => r.ok) &&
       (!isEvmAddress || nativeBalances.length === SUPPORTED_NATIVE_ETH_CHAIN_IDS.size) &&
       defi.errors.length === 0 &&
-      tokenReadErrors.length === 0;
+      tokenReadErrors.length === 0 &&
+      coingeckoPrices.every((p) => p.failed === 0); // a 429 leaves upstream prices: do not cache those
     return NextResponse.json(transformedData, {
       headers: complete ? CACHE_HEADERS : undefined,
     });

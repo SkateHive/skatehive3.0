@@ -205,6 +205,7 @@ export default function NFTSection() {
   useEffect(() => {
     if (!address) return;
     let cancelled = false;
+    setPortfolioNFTs([]); // another wallet's NFTs must not linger while this one loads
     setIsLoading(true);
     setError(null);
     fetch(`/api/portfolio/${address}?only=nfts`)
