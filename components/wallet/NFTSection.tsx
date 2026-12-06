@@ -18,6 +18,7 @@ import {
   Code,
 } from "@chakra-ui/react";
 import { useState, useMemo, useEffect } from "react";
+import { usePortfolioContext } from "@/contexts/PortfolioContext";
 import { FaBug, FaExternalLinkAlt } from "react-icons/fa";
 
 const IS_DEV = process.env.NODE_ENV === "development";
@@ -183,6 +184,7 @@ function NFTCard({ nft, index, formatEthValue }: { nft: any; index: number; form
 
 export default function NFTSection() {
   const { isConnected, address } = useAccount();
+  const { refreshCount } = usePortfolioContext();
   const [hideFloorless, setHideFloorless] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
   const [daoNFTs, setDaoNFTs] = useState<any[]>([]);
@@ -209,7 +211,8 @@ export default function NFTSection() {
     setPortfolioNFTs([]); // another wallet's NFTs must not linger while this one loads
     setIsLoading(true);
     setError(null);
-    fetch(`/api/portfolio/${address}?only=nfts`)
+    // After a refresh, skip the CDN copy like the portfolio does (?fresh=).
+    fetch(`/api/portfolio/${address}?only=nfts${refreshCount ? `&fresh=${Date.now()}` : ""}`)
       .then(async (r) => {
         const data = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(data.message || "Failed to load NFTs");
@@ -221,7 +224,7 @@ export default function NFTSection() {
       })
       .finally(() => { if (!cancelled) setIsLoading(false); });
     return () => { cancelled = true; };
-  }, [address]);
+  }, [address, refreshCount]);
 
   const filteredNFTs = useMemo(() => {
     // Merge: keep portfolio NFTs that are Gnars, plus all DAO NFTs from subgraph.

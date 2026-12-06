@@ -50,6 +50,8 @@ interface PortfolioContextType {
   isLoading: boolean;
   error: string | null;
   refetch: () => void;
+  /** Bumped by refetch, so data fetched outside the context (the Art tab's NFTs) reloads too. */
+  refreshCount: number;
 }
 
 export const PortfolioContext = createContext<PortfolioContextType | undefined>(undefined);
@@ -343,6 +345,8 @@ export function PortfolioProvider({
     };
   }, [portfolio, farcasterPortfolio, farcasterVerifiedPortfolios, address, farcasterAddress]);
 
+  const [refreshCount, setRefreshCount] = useState(0);
+
   const contextValue = useMemo(
     () => ({
       portfolio,
@@ -352,9 +356,13 @@ export function PortfolioProvider({
       isLoading,
       error,
       // refetch always bypasses cache
-      refetch: () => fetchAllPortfolios(true),
+      refetch: () => {
+        setRefreshCount((n) => n + 1);
+        fetchAllPortfolios(true);
+      },
+      refreshCount,
     }),
-    [portfolio, farcasterPortfolio, farcasterVerifiedPortfolios, aggregatedPortfolio, isLoading, error, fetchAllPortfolios]
+    [portfolio, farcasterPortfolio, farcasterVerifiedPortfolios, aggregatedPortfolio, isLoading, error, fetchAllPortfolios, refreshCount]
   );
 
   return (
