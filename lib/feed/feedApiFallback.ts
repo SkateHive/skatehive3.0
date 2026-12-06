@@ -1,3 +1,5 @@
+import { apiItemToDiscussion, feedPageUrl, type FeedDiscussion } from "./apiItem";
+
 // Home feed: api.skatehive.app first, Hive nodes as the fallback.
 //
 // FEED_API_TIMEOUT_MS budgets only the API request. When it runs out (or the
@@ -37,4 +39,20 @@ export async function loadWithFallback<T>(
     onPrimaryFailure(error);
   }
   return fallback();
+}
+
+/**
+ * One page of the home feed from api.skatehive.app (CDN cached), or null when
+ * the API answers with an error. Rejects on timeout or network failure.
+ */
+export async function fetchFeedPage(
+  page: number,
+  timeoutMs: number = FEED_API_TIMEOUT_MS
+): Promise<FeedDiscussion[] | null> {
+  const response = await fetchWithTimeout(feedPageUrl(page), timeoutMs);
+  if (!response.ok) return null;
+  const apiData = await response.json();
+  // A 200 without a data array is an API error, not an empty feed.
+  if (!Array.isArray(apiData?.data)) return null;
+  return apiData.data.map(apiItemToDiscussion);
 }
