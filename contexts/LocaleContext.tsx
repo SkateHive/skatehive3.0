@@ -72,6 +72,8 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
     return value;
   }, [locale]);
 
+  // Always render the provider: swapping a fragment for it after mount remounted
+  // every child. The first render uses defaultLocale, same as the SSR fallback.
   return (
     <LocaleContext.Provider value={{ locale, setLocale, t }}>
       {children}

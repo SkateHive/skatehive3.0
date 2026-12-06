@@ -2,22 +2,19 @@
 
 import { parseJsonMetadata } from "@/lib/hive/metadata-utils";
 import { postPrivacyUrl } from "@/lib/hive/postPrivacyUrl";
-import PrivateImage from "./PrivateImage";
+import PrivatePostBody from "./PrivatePostBody";
 import PrivateCover from "@/components/shared/PrivateCover";
 import { Box, Button, MenuItem, FormControl, FormLabel, Input, Stack, Text } from "@chakra-ui/react";
 import type { Discussion } from "@hiveio/dhive";
 import { useMemo, useState } from "react";
-import { privatePostHtml } from "@/lib/markdown/privatePostHtml";
 import { useTranslations } from "@/lib/i18n/hooks";
 
 import useEffectiveHiveUser from "@/hooks/useEffectiveHiveUser";
 import { hasPostPassword, openWithPassword, openPostAs, canReadWithMemo } from "@/lib/hive/privatePost";
-import { readPrivatePostImages } from "@/lib/hive/privatePostImages";
 
 import PostLayout from "./PostLayout";
 import PostDetails from "./PostDetails";
 import { usePrivateProfile } from "@/contexts/PrivateProfileSession";
-import { publicPostPreview } from "@/lib/hive/privatePostPreview";
 import AddPostPassword from "./AddPostPassword";
 import PrivateDiscussion from "./PrivateDiscussion";
 
@@ -31,6 +28,7 @@ function Reader({ post, reader, canOpen }: { post: Discussion; reader: string; c
   const [passwordForm, setPasswordForm] = useState<"open" | "add" | null>(null);
   const [password, setPassword] = useState("");
   const [metadata,setMetadata] = useState(post.json_metadata);
+  const currentPost = useMemo(() => post.json_metadata === metadata ? post : { ...post, json_metadata: metadata }, [post, metadata]);
   const sharedWithFollowers = Object.keys(parseJsonMetadata(metadata)?.encrypted?.keys || {}).some(name => name !== post.author);
   const session = usePrivateProfile();
   const [local, setPlain] = useState<PlainPost | null>(null);
@@ -38,11 +36,6 @@ function Reader({ post, reader, canOpen }: { post: Discussion; reader: string; c
   const plain = shared || local;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-
-  const html = useMemo(
-    () => (plain ? privatePostHtml(plain.body) : ""),
-    [plain],
-  );
 
   async function unlock(byPassword = false) {
     setBusy(true);
@@ -64,7 +57,7 @@ function Reader({ post, reader, canOpen }: { post: Discussion; reader: string; c
     {plain ? <MenuItem bg="background" onClick={() => {
       setPlain(null);
       setPasswordForm(null);
-      if (shared) session?.lock();
+      if (shared) session?.lockPost(post.permlink);
     }}>{t("lock")}</MenuItem> : <>
       {canOpen && <MenuItem bg="background" isDisabled={busy} onClick={() => unlock()}>{t("unlock")}</MenuItem>}
       {passwordAccess && <MenuItem bg="background" onClick={() => setPasswordForm("open")}>{share("open")}</MenuItem>}
@@ -78,13 +71,7 @@ function Reader({ post, reader, canOpen }: { post: Discussion; reader: string; c
     <Stack spacing={4}>
       {plain ? (
         <>
-          <Box
-            className="post-prose" style={{fontFamily: "var(--chakra-fonts-body)"}}
-            dangerouslySetInnerHTML={{ __html: html }}
-          />
-          {readPrivatePostImages(plain.metadata).map((image, i) => (
-            <PrivateImage key={image.cid + i} image={image} index={i} />
-          ))}
+          <Box className="post-prose" sx={{ "--pp-font": "var(--chakra-fonts-body)", "--pp-heading-font": "var(--chakra-fonts-heading)" }}><PrivatePostBody plain={plain} /></Box>
           {owner && passwordForm === "add" && <AddPostPassword post={post} onCancel={() => setPasswordForm(null)}
             onSaved={value => { setMetadata(value); setPasswordForm(null); }} />}
         </>
@@ -108,7 +95,7 @@ function Reader({ post, reader, canOpen }: { post: Discussion; reader: string; c
     <PostLayout
       article={
         <PostDetails
-          post={publicPostPreview(post)}
+          post={currentPost}
           onOpenConversation={() => {}}
           privateView={{ title: plain?.title || t("title"), content, accessActions }}
         />
@@ -133,6 +120,7 @@ export default function PrivatePostReader({ post }: { post: Discussion }) {
         post.author,
         post.permlink,
         post.last_update,
+        post.json_metadata,
         post.body,
       ])}
       post={post}

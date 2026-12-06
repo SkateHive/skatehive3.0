@@ -1,7 +1,7 @@
 "use client";
 
 import { getLastSnapsContainer } from "@/lib/hive/client-functions";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Box, Button, Checkbox, FormControl, FormLabel, Heading, Input, Link, Text, Textarea, VStack } from "@chakra-ui/react";
 import { useAioha } from "@aioha/react-ui";
 import NextLink from "next/link";
@@ -32,6 +32,11 @@ function PrivateComposer({ author, snap }: { author: string; snap: boolean }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [published, setPublished] = useState("");
+  const active = useRef(false);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
   const busy = useRef(false);
   const permlink = useRef("");
 
@@ -54,8 +59,9 @@ function PrivateComposer({ author, snap }: { author: string; snap: boolean }) {
         body,
         metadata: { tags: [community], private_images: images },
       };
+      if (!active.current || aioha.getCurrentUser() !== author) throw new Error(t("accountChanged"));
       const post = byPassword ? await sealPasswordPost(author, payload, community, password) : await sealPost(author, payload, community);
-      if (aioha.getCurrentUser() !== author) throw new Error(t("accountChanged"));
+      if (!active.current || aioha.getCurrentUser() !== author) throw new Error(t("accountChanged"));
       const result = await aioha.comment(parent.author, parent.permlink, permlink.current, post.title, post.body, JSON.parse(post.json_metadata));
       if (!result.success) throw new Error(result.error || t("failed"));
       setPassword("");

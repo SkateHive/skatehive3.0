@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import {
+  Alert,
+  AlertIcon,
   Box,
   Button,
   Center,
@@ -485,6 +487,7 @@ export default function PIXTabContent() {
       hivePowerLabel: 'Your Hive Power',
       missingLabel: 'Missing {missing} HP to unlock',
       buyButton: 'Power Up',
+      unavailable: 'PIX is temporarily unavailable. Please try again later.',
     },
     pt: {
       heading: '💸 Pix',
@@ -494,6 +497,7 @@ export default function PIXTabContent() {
       hivePowerLabel: 'Seu Hive Power',
       missingLabel: 'Faltam {missing} HP para liberar',
       buyButton: 'Power Up',
+      unavailable: 'O PIX está temporariamente indisponível. Tente novamente mais tarde.',
     },
   };
 
@@ -610,6 +614,12 @@ export default function PIXTabContent() {
             <PIXFAQ language={language} />
           </>
         ) : (
+          <>
+          <Alert status="warning" borderRadius="none">
+            <AlertIcon />
+            {langContent.unavailable}
+          </Alert>
+          {hivePowerValue < 1000 && (
           <Box
             p={6}
             borderRadius="lg"
@@ -733,6 +743,8 @@ export default function PIXTabContent() {
               </Button>
             </VStack>
           </Box>
+          )}
+          </>
         )}
       </VStack>
 

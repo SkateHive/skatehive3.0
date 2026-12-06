@@ -1,6 +1,8 @@
 "use client";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Discussion } from '@hiveio/dhive';
+import { inScope } from "@/public/private-magposts/scope.mjs";
+import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
 import HiveClient from '@/lib/hive/hiveclient';
 import { validateHiveUsernameFormat } from '@/lib/utils/hiveAccountUtils';
 import { filterAutoComments } from '@/lib/utils/postUtils';
@@ -40,6 +42,7 @@ export default function useUserSnaps(username: string) {
     // Extract media URLs from snap body content
     const extractMediaFromSnap = (snap: Discussion) => {
         try {
+            if (hasPrivateContent(snap)) return { images: [], videos: [], hasMedia: false };
             const body = snap.body || '';
             const allImages: string[] = [];
             const allVideos: string[] = [];
@@ -99,7 +102,7 @@ export default function useUserSnaps(username: string) {
         }
     };
 
-    const hasMedia = (snap: Discussion) => extractMediaFromSnap(snap).hasMedia;
+    const belongsInGrid = (snap: Discussion) => hasPrivateContent(snap) || extractMediaFromSnap(snap).hasMedia;
 
     const fetchUserSnapsFromHive = async (username: string, requestId: number): Promise<{ snaps: Discussion[]; exhausted: boolean; stale?: boolean }> => {
         try {
@@ -114,7 +117,7 @@ export default function useUserSnaps(username: string) {
 
             while (keepFetching && guard < 10 && accumulated.length < SNAP_PAGE_SIZE) {
                 const posts = await HiveClient.call('bridge', 'get_account_posts', {
-                    sort: 'posts',
+                    sort: 'comments',
                     account: username,
                     start_author: currentCursor.startPermlink ? username : undefined,
                     start_permlink: currentCursor.startPermlink || undefined,
@@ -141,7 +144,7 @@ export default function useUserSnaps(username: string) {
                         : JSON.stringify(post.json_metadata || {})
                 }));
 
-                const mediaSnaps = discussions.filter((snap) => hasMedia(snap) && !fetchedPermlinksRef.current.has(snap.permlink));
+                const mediaSnaps = discussions.filter((snap) => snap.author === username && inScope(snap, "snaps") && belongsInGrid(snap) && !fetchedPermlinksRef.current.has(snap.permlink));
                 accumulated = [...accumulated, ...mediaSnaps];
                 mediaSnaps.forEach((snap) => fetchedPermlinksRef.current.add(snap.permlink));
 
@@ -236,7 +239,7 @@ export default function useUserSnaps(username: string) {
             ...snap,
             json_metadata: (() => {
                 if (snap.post_json_metadata) {
-                    return JSON.stringify(snap.post_json_metadata);
+                    return typeof snap.post_json_metadata === "string" ? snap.post_json_metadata : JSON.stringify(snap.post_json_metadata);
                 } else if (typeof snap.json_metadata === 'string') {
                     return snap.json_metadata;
                 } else if (typeof snap.json_metadata === 'object') {
@@ -247,7 +250,7 @@ export default function useUserSnaps(username: string) {
             })()
         }));
 
-        const mediaSnaps = discussions.filter((snap) => hasMedia(snap) && !fetchedPermlinksRef.current.has(snap.permlink));
+        const mediaSnaps = discussions.filter((snap) => belongsInGrid(snap) && !fetchedPermlinksRef.current.has(snap.permlink));
 
             // debug(`Filtered to ${mediaSnaps.length} snaps with media`);
 
