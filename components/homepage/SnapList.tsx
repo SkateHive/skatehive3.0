@@ -393,6 +393,8 @@ export default function SnapList({
               </Box>
             }
             scrollableTarget="scrollableDiv"
+            // The library defaults its own div to overflow:auto, which drew a second, useless scrollbar.
+            style={{ overflow: "visible" }}
           >
             <SoftPostProvider posts={filteredAndSortedComments}>
               <SoftVoteProvider posts={filteredAndSortedComments}>
