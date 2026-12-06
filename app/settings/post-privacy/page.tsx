@@ -53,7 +53,8 @@ function Migration() {
     );
   return (
     <Manager
-      key={JSON.stringify([user, permlink, initial])}
+      key={JSON.stringify([user, permlink, queryMode])}
+      pendingOnly={queryMode === "pending"}
       author={user}
       permlink={permlink}
       initial={initial}
@@ -65,12 +66,15 @@ function Manager({
   author,
   permlink,
   initial,
+  pendingOnly,
 }: {
   author: string;
   permlink: string;
   initial: Audience;
+  pendingOnly: boolean;
 }) {
   const t = useTranslations("postPrivacy");
+  const pendingLabel = useTranslations("privateReader")("encryptPending");
   const { aioha } = useAioha();
   const [mode, setMode] = useState(initial);
   const [rows, setRows] = useState<MigrationRow[]>([]);
@@ -117,8 +121,9 @@ function Manager({
     load()
       .then((items) => {
         if (active) {
-          setRows(items);
-          setSelected(new Set(permlink ? [permlink] : []));
+          const visible = pendingOnly ? items.filter(row => !row.locked) : items;
+          setRows(visible);
+          setSelected(new Set(permlink || pendingOnly ? visible.map(row => row.permlink) : []));
           setProgress("");
         }
       })
@@ -131,7 +136,7 @@ function Manager({
     return () => {
       active = false;
     };
-  }, [author, permlink, retry]);
+  }, [author, permlink, pendingOnly, retry]);
   useEffect(() => {
     let active = true;
     if (mode === "followers")
@@ -177,6 +182,7 @@ function Manager({
           rpc,
           dhive,
           previousBlock: block,
+          pendingOnly,
           assertActive,
         });
         if (alive.current) {
@@ -186,7 +192,7 @@ function Manager({
             return next;
           });
           setRows((prev) =>
-            prev.map((row) =>
+            pendingOnly ? prev.filter(row => row.permlink !== link) : prev.map((row) =>
               row.permlink === link ? { ...row, locked: true, title: "" } : row,
             ),
           );
@@ -218,7 +224,7 @@ function Manager({
     (mode !== "followers" || approved.size > 0);
   return (
     <Stack as="main" maxW="780px" mx="auto" p={5} spacing={4}>
-      <Heading size="lg">{t("heading")}</Heading>
+      <Heading size="lg">{pendingOnly ? pendingLabel : t("heading")}</Heading>
       <Text>@{author}</Text>
       <Text>{t("history")}</Text>
       <Box>

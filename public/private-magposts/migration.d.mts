@@ -26,5 +26,6 @@ export function migrateOne(args: {
   rpc: Rpc;
   dhive: typeof import("@hiveio/dhive");
   previousBlock: number;
+  pendingOnly?: boolean;
   assertActive: () => void;
 }): Promise<number>;

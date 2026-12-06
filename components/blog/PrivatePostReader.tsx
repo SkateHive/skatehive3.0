@@ -57,7 +57,7 @@ function Reader({ post, reader, canOpen }: { post: Discussion; reader: string; c
     {plain ? <MenuItem bg="background" onClick={() => {
       setPlain(null);
       setPasswordForm(null);
-      if (shared) session?.lock();
+      if (shared) session?.lockPost(post.permlink);
     }}>{t("lock")}</MenuItem> : <>
       {canOpen && <MenuItem bg="background" isDisabled={busy} onClick={() => unlock()}>{t("unlock")}</MenuItem>}
       {passwordAccess && <MenuItem bg="background" onClick={() => setPasswordForm("open")}>{share("open")}</MenuItem>}
