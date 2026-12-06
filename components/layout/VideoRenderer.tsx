@@ -580,6 +580,12 @@ const VideoRenderer = ({ src, fallbackSrcs = [], skipThumbnailLoad, disableAutop
     };
   }, []);
 
+  // A server-rendered <video> can fire loadeddata before hydration attaches
+  // onLoadedData; catch up from readyState so the loader doesn't stick.
+  useEffect(() => {
+    if ((videoRef.current?.readyState ?? 0) >= 2) handleLoadedData();
+  }, [currentSrc, handleLoadedData]);
+
   // User-triggered retry from the error UI. Resets the gateway-tracking refs
   // so the full fallback chain (primary first) gets a fresh attempt.
   const handleReload = useCallback(() => {
