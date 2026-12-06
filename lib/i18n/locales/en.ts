@@ -496,6 +496,7 @@ export const en = {
     },
   },
   wallet: {
+    updating: 'Updating…',
     sendHive: 'Send HIVE',
     sendHBD: 'Send HBD',
     powerUp: 'Power Up HIVE',

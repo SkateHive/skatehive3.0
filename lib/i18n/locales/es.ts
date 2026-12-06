@@ -512,6 +512,7 @@ export const es = {
     },
   },
   wallet: {
+    updating: 'Actualizando…',
     sendHive: 'Enviar HIVE',
     sendHBD: 'Enviar HBD',
     powerUp: 'Power Up HIVE',

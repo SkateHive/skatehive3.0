@@ -512,6 +512,7 @@ export const ptBR = {
     },
   },
   wallet: {
+    updating: 'Atualizando…',
     sendHive: 'Enviar HIVE',
     sendHBD: 'Enviar HBD',
     powerUp: 'Power Up HIVE',
