@@ -9,9 +9,9 @@ import {
 } from "./crypto.mjs";
 import { inScope } from "./scope.mjs";
 
-export async function listMigrationPosts(author, rpc, progress) {
+export async function listMigrationPosts(author, rpc, progress, snapsOnly = false) {
   const rows = new Map();
-  for (const kind of ["posts", "snaps"]) {
+  for (const kind of snapsOnly ? ["snaps"] : ["posts", "snaps"]) {
     await allPermlinks(
       author,
       rpc,
@@ -68,10 +68,13 @@ export async function recipientKeys(author, approved, rpc) {
   const names = [...new Set([author, ...approved])];
   const keys = new Map();
   for (let i = 0; i < names.length; i += 100) {
-    const accounts = await rpc("condenser_api.get_accounts", [
-      names.slice(i, i + 100),
-    ]);
-    for (const a of accounts) keys.set(a.name, a.memo_key);
+    const batch = names.slice(i, i + 100);
+    const accounts = await rpc("condenser_api.get_accounts", [batch]);
+    for (const account of accounts) {
+      if (!batch.includes(account.name) || keys.has(account.name))
+        throw new Error("Unexpected account in Hive memo key response");
+      keys.set(account.name, account.memo_key);
+    }
   }
   for (const name of names)
     if (!keys.get(name)) throw new Error("Missing memo key: @" + name);

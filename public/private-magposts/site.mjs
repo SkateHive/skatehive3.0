@@ -1,3 +1,4 @@
+import { refreshPreview } from "./refresh.mjs";
 import { inScope } from "./scope.mjs";
 import { isPrivatePost, openPost, PREFIX, sealPost, walletCall } from "./crypto.mjs";
 
@@ -173,17 +174,6 @@ function version(post) {
   return JSON.stringify([post.author, post.permlink, post.parent_permlink, post.last_update, post.title, post.body, post.json_metadata]);
 }
 
-async function refreshPreview(url, permlink) {
-  for (const delay of [0, 1800, 4000, 8000]) {
-    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
-    try {
-      const result = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ author, permlink }), credentials: "omit", signal: AbortSignal.timeout(7000) });
-      if (result.status !== 409 && result.status !== 503) return;
-    } catch { return; }
-  }
-}
-
 function rememberEdit(current, sealed) {
   // Once broadcast returns success, never offer the old plaintext edit again, even if RPC indexing lags.
   const after = { ...current, ...sealed };
@@ -193,7 +183,7 @@ function rememberEdit(current, sealed) {
     if (button.dataset.permlink === current.permlink) button.textContent = "🔒 " + current.permlink;
   }
   const refreshUrl = new URL("/api/private-posts/refresh", location.pathname.startsWith("/private-magposts/") ? location.origin : "https://skatehive.app");
-  void refreshPreview(refreshUrl, current.permlink);
+  void refreshPreview(refreshUrl, author, current.permlink);
 }
 
 el("more").onclick = () => run(more);

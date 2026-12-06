@@ -5,6 +5,7 @@ export function listMigrationPosts(
   author: string,
   rpc: Rpc,
   progress: (count: number) => void,
+  snapsOnly?: boolean,
 ): Promise<MigrationRow[]>;
 export function listFollowers(author: string, rpc: Rpc): Promise<string[]>;
 export function recipientKeys(
