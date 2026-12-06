@@ -21,9 +21,7 @@ import Link from "next/link";
 import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
 import VideoPreview from "./VideoPreview";
 import SnapModal, { type SnapWithMedia } from "./SnapModal";
-import { preloadThumbnails } from "@/hooks/useVideoThumbnail";
 import { useHeicFallback } from "@/hooks/useHeicFallback";
-import { isYouTubeUrl } from "@/lib/utils/youtube";
 
 interface SnapsGridProps {
   username: string;
@@ -110,25 +108,6 @@ export default function SnapsGrid({ username, hasSoftSnaps }: SnapsGridProps) {
   const [selectedSnapIndex, setSelectedSnapIndex] = useState<number>(0);
   const [hasCheckedUrl, setHasCheckedUrl] = useState<boolean>(false);
   const sentinelRef = React.useRef<HTMLDivElement | null>(null);
-
-  // Preload thumbnails for video snaps to improve perceived performance
-  useEffect(() => {
-    if (snaps.length > 0) {
-      const videoUrls = snaps
-        .filter((snap) => snap.media.videos.length > 0)
-        .slice(0, 6) // Only preload first 6 videos
-        .map((snap) => snap.media.videos[0])
-        // Skip platform embed pages — preloadThumbnails resolves posters via the
-        // IPFS metadata route, which 404s for Odysee and YouTube URLs.
-        .filter((url) => !/(^|\.)odysee\.com/i.test(url) && !isYouTubeUrl(url));
-
-      if (videoUrls.length > 0) {
-        preloadThumbnails(videoUrls).catch((error) => {
-          // Preload errors handled silently for production
-        });
-      }
-    }
-  }, [snaps]);
 
   // Memoize URL parsing to avoid repeated calculations
   const urlPermlink = useMemo(() => {
