@@ -82,7 +82,7 @@ import {
 } from "@/lib/utils/videoThumbnailUtils";
 import { generateVideoIframeMarkdown, uploadToIpfs } from "@/lib/markdown/composeUtils";
 import { FaVideo } from "react-icons/fa6";
-import { FaTimes } from "react-icons/fa";
+import { FaLock, FaTimes } from "react-icons/fa";
 import ImageCompressor from "@/lib/utils/ImageCompressor";
 import { ImageCompressorRef } from "@/lib/utils/ImageCompressor";
 import imageCompression from "browser-image-compression";
@@ -1831,11 +1831,6 @@ const SnapComposer = React.memo(function SnapComposer({
 
   return (
     <Box position="relative">
-      {isMainFeedSnap && pa === HIVE_CONFIG.THREADS.AUTHOR && (
-        <Button as={NextLink} href="/compose/private/snap" size="sm" variant="link">
-          {t("composePrivacy.privateSnap")}
-        </Button>
-      )}
       {/* Matrix Overlay during media processing */}
       {isUploadingMedia && (
         <Box
@@ -2264,6 +2259,33 @@ const SnapComposer = React.memo(function SnapComposer({
                   />
                 )}
               </Tooltip>
+              {isMainFeedSnap && pa === HIVE_CONFIG.THREADS.AUTHOR && (
+                <Tooltip label={t("composePrivacy.privateSnap")} placement="top">
+                  <IconButton
+                    as={NextLink}
+                    href="/compose/private/snap"
+                    id="snap-composer-private-btn"
+                    data-testid="snap-composer-private"
+                    aria-label={t("composePrivacy.privateSnap")}
+                    icon={<FaLock color="var(--chakra-colors-primary)" size={20} />}
+                    variant="ghost"
+                    isDisabled={isLoading}
+                    border="2px solid transparent"
+                    borderRadius="full"
+                    height="48px"
+                    width="48px"
+                    p={0}
+                    display="flex"
+                    alignItems="center"
+                    justifyContent="center"
+                    _hover={{
+                      borderColor: "primary",
+                      boxShadow: "0 0 0 2px var(--chakra-colors-primary)",
+                    }}
+                    _active={{ borderColor: "accent" }}
+                  />
+                </Tooltip>
+              )}
             </HStack>
             <Box display={buttonSize === "sm" ? "inline-block" : undefined}>
               <ButtonGroup isAttached>
