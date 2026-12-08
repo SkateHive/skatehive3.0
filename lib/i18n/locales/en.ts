@@ -1957,6 +1957,9 @@ export const en = {
     },
     popularCommands: 'Popular Commands',
     inputPlaceholder: 'Search skaters, tricks, pages...',
+    resultsCount: '{count} results',
+    resultsLabel: 'Search results',
+    searching: 'Searching…',
     sections: {
       popularPages: 'Popular Pages',
       skaters: 'Skaters',
