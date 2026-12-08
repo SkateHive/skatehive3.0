@@ -11,6 +11,9 @@
 import HiveClient from "./hiveclient";
 
 const BATCH_WINDOW_MS = 30;
+// A thread with hundreds of replies queued one 260-call batch that the proxy
+// answered with a 502 after 8.5 s; smaller batches each finish in well under 1 s.
+export const MAX_BATCH_SIZE = 50;
 
 interface PendingCall {
   method: string;
@@ -112,7 +115,10 @@ export async function callHiveApi(method: string, params: any): Promise<any> {
 
   return new Promise((resolve, reject) => {
     pendingBatch.push({ method, params, resolve, reject });
-    if (!batchTimer) {
+    if (pendingBatch.length >= MAX_BATCH_SIZE) {
+      if (batchTimer) clearTimeout(batchTimer);
+      void flushBatch();
+    } else if (!batchTimer) {
       batchTimer = setTimeout(flushBatch, BATCH_WINDOW_MS);
     }
   });

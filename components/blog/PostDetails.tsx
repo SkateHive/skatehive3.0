@@ -1,3 +1,6 @@
+import { publicPostPreview } from "@/lib/hive/privatePostPreview";
+import { postPrivacyUrl } from "@/lib/hive/postPrivacyUrl";
+import { useTranslations } from "@/lib/i18n/hooks";
 import { safeCopyToClipboard } from "@/lib/utils/clipboardUtils";
 import {
   Box,
@@ -20,6 +23,7 @@ import {
   PopoverBody,
   useToast,
   IconButton,
+  Menu, MenuButton, MenuList, MenuItem, Portal,
   HStack,
   Textarea,
   Tooltip,
@@ -36,7 +40,7 @@ import React, {
   useEffect,
 } from "react";
 import { Discussion } from "@hiveio/dhive";
-import { FaHeart, FaRegHeart, FaShareSquare, FaEdit, FaInstagram, FaTrash } from "react-icons/fa";
+import { FaHeart, FaRegHeart, FaShareSquare, FaEdit, FaInstagram, FaTrash, FaLock, FaEllipsisH } from "react-icons/fa";
 import { getPostDate } from "@/lib/utils/GetPostDate";
 import { useAioha } from "@aioha/react-ui";
 import useHiveVote from "@/hooks/useHiveVote";
@@ -71,16 +75,28 @@ import {
 } from "@/lib/prose/proseStyle";
 
 interface PostDetailsProps {
+  privateView?: {title: string; content: React.ReactNode; accessActions: React.ReactNode};
   post: Discussion;
   onOpenConversation: () => void;
 }
 
 // Build a human-friendly date pair. Relative ("3 mo ago") gives quick
 // recency; absolute ("Aug 27, 2025") removes ambiguity for old posts.
-function formatPostDate(date: string): { relative: string; absolute: string } {
-  const created = new Date(date);
-  const now = new Date();
-  const diffMs = now.getTime() - created.getTime();
+// Hive timestamps are UTC without a "Z". `now` is null until mount: the HTML is
+// ISR-cached, so the server's clock is not the reader's and would not hydrate.
+function formatPostDate(
+  date: string,
+  now: number | null
+): { relative: string; absolute: string } {
+  const created = new Date(date.endsWith("Z") ? date : `${date}Z`);
+  const absolute = created.toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  if (now === null) return { relative: absolute, absolute };
+  const diffMs = now - created.getTime();
   const diffMins = Math.floor(diffMs / 60000);
   const diffHrs = Math.floor(diffMs / 3600000);
   const diffDays = Math.floor(diffMs / 86400000);
@@ -95,12 +111,6 @@ function formatPostDate(date: string): { relative: string; absolute: string } {
   else if (diffDays < 30) relative = `${Math.floor(diffDays / 7)}w ago`;
   else if (diffMonths < 12) relative = `${diffMonths}mo ago`;
   else relative = `${diffYears}y ago`;
-
-  const absolute = created.toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-  });
 
   return { relative, absolute };
 }
@@ -149,9 +159,12 @@ function stripDuplicateLeadingTitle(body: string, title: string): string {
 }
 
 export default function PostDetails({
-  post,
-  onOpenConversation,
+  post: sourcePost,
+  onOpenConversation, privateView,
 }: PostDetailsProps) {
+  const privacy = useTranslations("postPrivacy");
+  const post = useMemo(() => publicPostPreview(sourcePost), [sourcePost]);
+  const tPrivate = useTranslations("privateReader");
   const { title, author, body, created } = post;
   const safeUser = useMemo(
     () => extractSafeUser(post.json_metadata),
@@ -180,7 +193,9 @@ export default function PostDetails({
     softPost?.user.avatar_url ||
     `https://images.hive.blog/u/${author}/avatar/sm`;
   const postDate = useMemo(() => getPostDate(created), [created]);
-  const postDateFull = useMemo(() => formatPostDate(created), [created]);
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => setNow(Date.now()), []);
+  const postDateFull = useMemo(() => formatPostDate(created, now), [created, now]);
   const primaryTag = postTags[0];
   const { user: walletUser } = useAioha();
   const { vote, effectiveUser, canVote } = useHiveVote();
@@ -302,7 +317,7 @@ export default function PostDetails({
 
   // Edit/delete visibility: the viewer owns the post through Keychain, a
   // stored key, or as the lite author behind a shared-account post.
-  const isAuthor = canEditThisPost;
+  const isAuthor = canEditThisPost && !privateView;
 
   // Post cards link here with ?edit=1. Ownership resolves async (linked
   // identities, soft-post overlay), so wait for it and open the editor once.
@@ -319,7 +334,7 @@ export default function PostDetails({
   }, [isAuthor, handleEditClick]);
 
   const router = useRouter();
-  const deletion = usePostDelete(post, {
+  const deletion = usePostDelete(sourcePost, {
     softPostUserId: softPost?.user.id,
     onDeleted: () =>
       router.push(`/user/${softPost?.user.handle || post.author}?view=magazine`),
@@ -402,9 +417,11 @@ export default function PostDetails({
 
   // Memoize payout calculations
   const payoutData = useMemo(() => {
-    const createdDate = new Date(post.created);
-    const now = new Date();
-    const timeDifferenceInMs = now.getTime() - createdDate.getTime();
+    const createdDate = new Date(
+      post.created.endsWith("Z") ? post.created : `${post.created}Z`
+    );
+    // Before mount (now === null) this renders as paid out; it is inside a closed popover.
+    const timeDifferenceInMs = (now ?? Infinity) - createdDate.getTime();
     const timeDifferenceInDays = timeDifferenceInMs / (1000 * 60 * 60 * 24);
     const isPending = timeDifferenceInDays < 7;
     const daysRemaining = isPending
@@ -428,7 +445,7 @@ export default function PostDetails({
       authorPayout: parsePayout(post.total_payout_value),
       curatorPayout: parsePayout(post.curator_payout_value),
     };
-  }, [post.created, post.total_payout_value, post.curator_payout_value]);
+  }, [post.created, post.total_payout_value, post.curator_payout_value, now]);
 
   // Compose gradient and box shadows using theme color names directly
   const boxShadowAccent = `0 0 0 0 var(--chakra-colors-accent, #48BB78B3)`;
@@ -564,16 +581,34 @@ export default function PostDetails({
         borderColor="muted"
       >
         {/* Title — leads on both mobile and desktop */}
-        <Text
-          as="h1"
-          fontSize={{ base: "xl", md: "2xl" }}
-          fontWeight="bold"
-          color="colorBackground"
-          lineHeight="1.2"
-          mb={2}
-        >
-          {title}
-        </Text>
+        <Flex align="start" justify="space-between" gap={2}>
+          <Text
+            as="h1"
+            fontSize={{ base: "xl", md: "2xl" }}
+            fontWeight="bold"
+            color="colorBackground"
+            lineHeight="1.2"
+            mb={2}
+          >
+            {privateView?.title ?? title}
+          </Text>
+
+          {(privateView?.accessActions || (isAuthor && !post.parent_author && !softPost?.user)) && (
+            <Menu placement="bottom-end">
+              <MenuButton as={IconButton} aria-label={privacy("actions")} icon={<FaEllipsisH />}
+                size="sm" variant="ghost" color="primary" flexShrink={0} />
+              <Portal>
+                <MenuList bg="background" color="text" borderColor="muted">
+                  {privateView ? privateView.accessActions : (
+                    <MenuItem as="a" bg="background" icon={<FaLock />} href={postPrivacyUrl(author, post.permlink)}>
+                      {tPrivate("encrypt")}
+                    </MenuItem>
+                  )}
+                </MenuList>
+              </Portal>
+            </Menu>
+          )}
+        </Flex>
 
         {/* Meta layout: stacks at true-mobile widths (<sm), single row at sm+
             so the narrow desktop post column still gets a tidy single line. */}
@@ -899,7 +934,7 @@ export default function PostDetails({
           },
         }}
       >
-        {isEditing ? (
+        {privateView ? privateView.content : isEditing ? (
           <Box>
             <Textarea
               value={editedContent}

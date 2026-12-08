@@ -2,24 +2,30 @@ import HiveClient from '@/lib/hive/hiveclient';
 import { Discussion } from '@hiveio/dhive';
 import { useState, useEffect, useRef } from 'react';
 import { HIVE_CONFIG } from '@/config/app.config';
-import { fetchWithTimeout, loadWithFallback } from '@/lib/feed/feedApiFallback';
+import { fetchFeedPage, loadWithFallback } from '@/lib/feed/feedApiFallback';
+import { FEED_PAGE_SIZE } from '@/lib/feed/apiItem';
 
 interface lastContainerInfo {
   permlink: string;
   date: string;
 }
 
-export const useSnaps = () => {
+/**
+ * @param initialSnaps page 1 fetched on the server (ISR). When given, the hook
+ * starts from it instead of requesting page 1 again.
+ */
+export const useSnaps = (initialSnaps?: Discussion[] | null) => {
   // Data source priority: 1 = API first, 2 = Hive blockchain first
 
   const lastContainerRef = useRef<lastContainerInfo | null>(null); // Use useRef for last container
   const fetchedPermlinksRef = useRef<Set<string>>(new Set()); // Track fetched permlinks
   const [currentPage, setCurrentPage] = useState(1);
-  const [comments, setComments] = useState<Discussion[]>([]);
+  const [comments, setComments] = useState<Discussion[]>(initialSnaps ?? []);
   const [isLoading, setIsLoading] = useState(false);
-  const [hasMore, setHasMore] = useState(true);
+  const [hasMore, setHasMore] = useState(!initialSnaps || initialSnaps.length >= FEED_PAGE_SIZE);
+  const prefetchRef = useRef(new Map<number, Promise<Discussion[] | null>>());
 
-  const pageMinSize = 10;
+  const pageMinSize = FEED_PAGE_SIZE;
 
 
   // Filter comments by the target tag
@@ -88,86 +94,41 @@ export const useSnaps = () => {
   }
 
 
-  // Convert API item to Discussion format
-  function convertApiItemToDiscussion(apiData: any): Discussion {
-    return {
-      body: apiData.body || '',
-      author: apiData.author || '',
-      permlink: apiData.permlink || '',
-      parent_author: apiData.parent_author || '',
-      parent_permlink: apiData.parent_permlink || '',
-      created: apiData.created || '',
-      cashout_time: apiData.cashout_time || '',
-      last_payout: apiData.last_payout || '',
-      category: apiData.category || '',
-      pending_payout_value: apiData.pending_payout_value || '',
-      author_rewards: apiData.author_rewards || '',
-      total_payout_value: apiData.total_payout_value || '',
-      curator_payout_value: apiData.curator_payout_value || '',
-      beneficiaries: apiData.beneficiaries || [],
-      max_accepted_payout: apiData.max_accepted_payout || '',
-      percent_hbd: apiData.percent_hbd || 0,
-      allow_votes: apiData.allow_votes || true,
-      allow_curation_rewards: apiData.allow_curation_rewards || true,
-      net_rshares: apiData.net_rshares || '',
-      total_vote_weight: apiData.total_vote_weight || 0,
-      title: '',
-      abs_rshares: '',
-      children: apiData.children?.length || 0,
-      reblogged_by: [],
-      replies: [],
-      vote_rshares: '',
-      json_metadata: JSON.stringify(apiData.post_json_metadata || {}),
-      author_reputation: parseFloat(apiData.reputation || 0),
-      active_votes: apiData.votes?.map((vote: any) => ({
-        percent: vote.percent || (vote.weight ? vote.weight / 100 : 0), // Use API percent or calculate from weight
-        reputation: 0,
-        rshares: vote.rshares,
-        time: vote.timestamp,
-        voter: vote.voter,
-        weight: vote.weight
-      })) || [],
-      url: '',
-      root_title: '',
-      total_pending_payout_value: '',
-      promoted: '',
-      body_length: '',
-      id: 0,
-      last_update: '',
-      active: '',
-      depth: 0,
-      children_abs_rshares: '',
-      max_cashout_time: '',
-      reward_weight: 0,
-      net_votes: 0,
-      root_comment: 0,
-      allow_replies: true,
-    };
+  // One page from the feed API, or null when the API answers with an error.
+  // Uses the copy prefetched when the previous page arrived, if it succeeded.
+  async function fetchFromNewApi(): Promise<Discussion[] | null> {
+    const prefetched = prefetchRef.current.get(currentPage);
+    prefetchRef.current.delete(currentPage);
+    const ready = prefetched ? await prefetched.catch(() => null) : null;
+    return ready ?? fetchFeedPage(currentPage);
   }
 
+  // Warm the next page (api.skatehive.app, CDN cached) so "load more" is instant.
+  function prefetchPage(page: number) {
+    if (prefetchRef.current.has(page)) return;
+    const request = fetchFeedPage(page);
+    request.catch(() => {}); // a failed prefetch just means a normal fetch later
+    prefetchRef.current.set(page, request);
+  }
 
-  // One page from the feed API, or null when the API answers with an error.
-  // Rejects when the request times out (see FEED_API_TIMEOUT_MS) or fails.
-  async function fetchFromNewApi(): Promise<Discussion[] | null> {
-    const limit = 10;
-    const apiUrl = `https://api.skatehive.app/api/v2/feed?limit=${limit}&page=${currentPage}`;
-    // const apiUrl = `http://localhost:3001/api/v2/feed?limit=${limit}&page=${currentPage}`;
-
-    const response = await fetchWithTimeout(apiUrl);
-    if (!response.ok) {
-      console.error('API fetch failed');
-      return null;
-    }
-
-    const apiData = await response.json();
-    const discussions: Discussion[] = apiData.data
-      .map((item: any) => convertApiItemToDiscussion(item));
-
-    return discussions;
+  // Append snaps, skipping permlinks already in the list
+  function addSnaps(newSnaps: Discussion[]) {
+    setComments((prevPosts) => {
+      const existingPermlinks = new Set(prevPosts.map((post) => post.permlink));
+      const uniqueSnaps = newSnaps.filter((snap) => !existingPermlinks.has(snap.permlink));
+      return uniqueSnaps.length ? [...prevPosts, ...uniqueSnaps] : prevPosts;
+    });
   }
 
   // Fetch posts when `currentPage` changes
   useEffect(() => {
+    if (currentPage === 1 && initialSnaps) {
+      // The ISR copy can be minutes old: pick up newer posts in the background.
+      fetchFeedPage(1).then((fresh) => fresh && addSnaps(fresh)).catch(() => {});
+      if (hasMore) prefetchPage(2);
+      return;
+    }
+
     const fetchPosts = async () => {
       setIsLoading(true);
       try {
@@ -186,14 +147,11 @@ export const useSnaps = () => {
         // console.dir(newSnaps)
         if (newSnaps.length < pageMinSize) {
           setHasMore(false); // No more items to fetch
+        } else {
+          prefetchPage(currentPage + 1);
         }
 
-        // Avoid duplicates in the comments array
-        setComments((prevPosts) => {
-          const existingPermlinks = new Set(prevPosts.map((post) => post.permlink));
-          const uniqueSnaps = newSnaps.filter((snap) => !existingPermlinks.has(snap.permlink));
-          return [...prevPosts, ...uniqueSnaps];
-        });
+        addSnaps(newSnaps);
       } catch (err) {
         console.error('Error fetching posts:', err);
       } finally {

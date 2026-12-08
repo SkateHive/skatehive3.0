@@ -1,3 +1,5 @@
+import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
+import { LOCKED_IMAGE } from "@/lib/hive/privatePost";
 import { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { headers } from 'next/headers';
@@ -61,7 +63,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
         // Extract first image from post body for og:image
         const imageMatch = post.body.match(/!\[.*?\]\((https?:\/\/[^\)]+)\)/);
-        const imageUrl = imageMatch ? imageMatch[1] : null;
+        const imageUrl = hasPrivateContent(post) ? LOCKED_IMAGE : imageMatch?.[1] ?? null;
 
         // Clean the body text for description
         const cleanBody = cleanBodyForDescription(post.body);

@@ -27,6 +27,8 @@ import VideoUploader, {
 import HashtagInput from "@/components/compose/HashtagInput";
 import BeneficiariesInput from "@/components/compose/BeneficiariesInput";
 import ThumbnailPicker from "@/components/compose/ThumbnailPicker";
+import PhotoPrivacyOptions from "@/components/compose/PhotoPrivacyOptions";
+import { stripPhotoMetadata } from "@/lib/utils/stripPhotoMetadata";
 import MarkdownEditor from "@/components/compose/MarkdownEditor";
 import { useComposeForm } from "@/hooks/useComposeForm";
 import { useComposeIdentity } from "@/hooks/useComposeIdentity";
@@ -81,6 +83,7 @@ export default function Composer() {
     isSubmitting,
   } = useComposeForm();
 
+  const [removePhotoMetadata, setRemovePhotoMetadata] = useState(false);
   const [activeSettingsTab, setActiveSettingsTab] = useState<string>("thumbnail");
   const [activeDraftId, setActiveDraftId] = useState<string | null>(null);
   const [lastDraftSavedAt, setLastDraftSavedAt] = useState<string | null>(null);
@@ -407,10 +410,8 @@ export default function Composer() {
           return res.blob();
         });
         const { uploadToIpfs } = await import("@/lib/markdown/composeUtils");
-        const ipfsUrl = await uploadToIpfs(
-          blob,
-          fileName || "compressed-image.jpg"
-        );
+        const photo = removePhotoMetadata ? await stripPhotoMetadata(blob) : null;
+        const ipfsUrl = await uploadToIpfs(photo ?? blob, photo?.name || fileName || "compressed-image.jpg");
         insertAtCursorWrapper(`\n![](${ipfsUrl})\n`);
       } catch (error) {
         console.error("Error uploading image:", error);
@@ -452,7 +453,8 @@ export default function Composer() {
       const gifFile = new File([gifBlob], gifFileName, { type: "image/gif" });
 
       const { uploadToIpfs } = await import("@/lib/markdown/composeUtils");
-      const ipfsUrl = await uploadToIpfs(gifFile, gifFileName);
+      const photo = removePhotoMetadata ? await stripPhotoMetadata(gifFile) : gifFile;
+      const ipfsUrl = await uploadToIpfs(photo, photo.name);
 
       insertAtCursorWrapper(`\n![](${ipfsUrl})\n`);
     } catch (error) {
@@ -503,8 +505,8 @@ export default function Composer() {
     input.click();
   };
 
-  const { isUploading: isDropUploading, onDrop } = useFileDropUpload(
-    insertAtCursorWrapper
+  const { isUploading: isDropUploading, onDrop, errors: dropErrors } = useFileDropUpload(
+    insertAtCursorWrapper, removePhotoMetadata
   );
   const { isDragActive } = useDropzone({ onDrop, noClick: true });
 
@@ -563,6 +565,16 @@ export default function Composer() {
           maxLength={123}
         />
       </Flex>
+
+      <Box width="100%" maxW="1200px" mx="auto" mb={4}>
+        <HStack spacing={3} flexWrap="wrap">
+          <Text fontWeight="bold">{t("composePrivacy.visibility")}</Text>
+          <Text>{t("composePrivacy.public")}</Text>
+          <Link href="/compose/private" color="primary">{t("composePrivacy.startPrivate")}</Link>
+        </HStack>
+        <PhotoPrivacyOptions enabled={removePhotoMetadata} onChange={setRemovePhotoMetadata} />
+        {dropErrors.length > 0 && <Text role="alert" color="error">{dropErrors.join(" · ")}</Text>}
+      </Box>
 
       {isUploading && (
         <Center mb={3}>
@@ -748,6 +760,7 @@ export default function Composer() {
             borderColor="border"
           >
             <ThumbnailPicker
+              removePhotoMetadata={removePhotoMetadata}
               show={true}
               markdown={markdown}
               selectedThumbnail={selectedThumbnail}

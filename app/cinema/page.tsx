@@ -2,6 +2,7 @@ import { Metadata } from "next";
 import { APP_CONFIG } from "@/config/app.config";
 import { safeJsonLdStringify } from "@/lib/utils/safeJsonLd";
 import CinemaContent from "@/components/cinema/CinemaContent";
+import { cinemaBrands, cinemaList } from "@/lib/cinema/catalog";
 
 const BASE_URL = APP_CONFIG.BASE_URL;
 const ogImageUrl = `${BASE_URL}/api/og/page?title=Skate%20Cinema&subtitle=Classic%20Skateboarding%20Films`;
@@ -76,7 +77,7 @@ export default function CinemaPage() {
   return (
     <>
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(jsonLd) }} />
-      <CinemaContent />
+      <CinemaContent videos={cinemaList} brands={cinemaBrands} />
     </>
   );
 }

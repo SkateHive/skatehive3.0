@@ -1,6 +1,6 @@
 "use client";
 import { useState, useEffect, useCallback, useRef } from "react";
-import { getProfile, getAccountWithPower } from "@/lib/hive/client-functions";
+import { getProfile } from "@/lib/hive/client-functions";
 import type { ProfileData } from "../components/profile/ProfilePage";
 import { VideoPart } from "@/types/VideoPart";
 import { migrateLegacyMetadata } from "@/lib/utils/metadataMigration";
@@ -9,6 +9,7 @@ import { useProfileDebug } from "@/lib/utils/profileDebug";
 interface HiveAccount {
     posting_json_metadata?: string;
     json_metadata?: string;
+    voting_power?: number;
 }
 
 export default function useProfileData(username: string, hiveAccount: HiveAccount | null) {
@@ -19,6 +20,7 @@ export default function useProfileData(username: string, hiveAccount: HiveAccoun
     const postingMetadata = hiveAccount?.posting_json_metadata || "";
     const jsonMetadata = hiveAccount?.json_metadata || "";
     const hasHiveAccount = !!hiveAccount;
+    const votingPower = hiveAccount?.voting_power;
 
     const [profileData, setProfileData] = useState<ProfileData>({
         profileImage: "",
@@ -119,18 +121,15 @@ export default function useProfileData(username: string, hiveAccount: HiveAccoun
 
         // Reset bridge fields in the same call so stale follower counts from
         // the previous username don't show while Phase 2 is in-flight.
-        updateProfileData({ name: username, profileImage, coverImage, website, instagram, ethereum_address, btc_address, video_parts, vote_weight, zineCover, svs_profile, followers: 0, following: 0, location: "", about: "", vp_percent: "0%", rc_percent: "0%" });
+        updateProfileData({ name: username, profileImage, coverImage, website, instagram, ethereum_address, btc_address, video_parts, vote_weight, zineCover, svs_profile, followers: 0, following: 0, location: "", about: "" });
 
         // --- Phase 2: bridge API (async, can fail independently) ---
         (async () => {
             try {
-                debug.fetch("fetching profile + power", { username });
+                debug.fetch("fetching profile", { username });
                 const profileInfo = await getProfile(username);
-                const powerInfo = await getAccountWithPower(username);
 
                 if (cancelled || currentUsernameRef.current !== username) return;
-                // Apply whichever fetches succeeded independently — a failed
-                // bridge profile shouldn't suppress a successful power query.
                 if (!profileInfo) {
                     console.warn(`Bridge profile fetch failed after retries for ${username}`);
                 } else {
@@ -155,12 +154,6 @@ export default function useProfileData(username: string, hiveAccount: HiveAccoun
                         updateProfileData({ followers: bridgeCount });
                     }
                 }
-                if (powerInfo?.data) {
-                    updateProfileData({
-                        vp_percent: powerInfo.data.vp_percent || "0%",
-                        rc_percent: powerInfo.data.rc_percent || "0%",
-                    });
-                }
             } catch (err) {
                 console.error("Failed to fetch bridge profile info", err);
             }
@@ -168,6 +161,16 @@ export default function useProfileData(username: string, hiveAccount: HiveAccoun
 
         return () => { cancelled = true; };
     }, [username, hasHiveAccount, postingMetadata, jsonMetadata]);
+
+    // VP comes from the account the page already loaded (useHiveAccount),
+    // not a second get_accounts call. RC is not computed; it was always 100%.
+    useEffect(() => {
+        if (!hasHiveAccount) return;
+        updateProfileData({
+            vp_percent: `${Math.round((votingPower || 0) / 100)}%`,
+            rc_percent: "100%",
+        });
+    }, [username, hasHiveAccount, votingPower, updateProfileData]);
 
     // Re-runs Phase 2 on demand (manual reconciliation — not called after follow
     // actions, which use adjustFollowerCount for an immediate optimistic update).
@@ -178,7 +181,6 @@ export default function useProfileData(username: string, hiveAccount: HiveAccoun
         const requestUsername = username;
         try {
             const profileInfo = await getProfile(requestUsername);
-            const powerInfo = await getAccountWithPower(requestUsername);
             if (currentUsernameRef.current !== requestUsername) return;
             if (profileInfo) {
                 updateProfileData({
@@ -197,12 +199,6 @@ export default function useProfileData(username: string, hiveAccount: HiveAccoun
                     bridgeFollowersBaselineRef.current = { username: requestUsername, count: bridgeCount };
                     updateProfileData({ followers: bridgeCount });
                 }
-            }
-            if (powerInfo?.data) {
-                updateProfileData({
-                    vp_percent: powerInfo.data.vp_percent || "0%",
-                    rc_percent: powerInfo.data.rc_percent || "0%",
-                });
             }
         } catch (err) {
             console.error("Failed to refetch bridge profile info", err);

@@ -1,4 +1,8 @@
 "use client";
+import { usePrivateProfile } from "@/contexts/PrivateProfileSession";
+import { unlockedThumbnail } from "@/lib/utils/unlockedThumbnail";
+import { readPrivatePostImages } from "@/lib/hive/privatePostImages";
+import PrivateImage from "@/components/blog/PrivateImage";
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import {
   Box,
@@ -12,11 +16,12 @@ import {
 import { FaImage } from "react-icons/fa";
 import useUserSnaps from "@/hooks/useUserSnaps";
 import { useProfileDebug } from "@/lib/utils/profileDebug";
+import PrivateCover from "@/components/shared/PrivateCover";
+import Link from "next/link";
+import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
 import VideoPreview from "./VideoPreview";
 import SnapModal, { type SnapWithMedia } from "./SnapModal";
-import { preloadThumbnails } from "@/hooks/useVideoThumbnail";
 import { useHeicFallback } from "@/hooks/useHeicFallback";
-import { isYouTubeUrl } from "@/lib/utils/youtube";
 
 interface SnapsGridProps {
   username: string;
@@ -25,17 +30,22 @@ interface SnapsGridProps {
 
 const SnapGridItem = React.memo(
   ({ snap, onClick }: { snap: SnapWithMedia; onClick: () => void }) => {
-    const firstImage = snap.media.images[0];
+    const opened = usePrivateProfile()?.read(snap);
+    const photo = useMemo(() => readPrivatePostImages(opened?.metadata)[0], [opened]);
+    const firstImage = useMemo(() => opened ? (photo ? null : unlockedThumbnail(opened)) : snap.media.images[0], [opened, photo, snap]);
     const firstVideo = snap.media.videos[0];
     const hasMultipleMedia =
       snap.media.images.length + snap.media.videos.length > 1;
     const { src: imageSrc, onError: onImageError } = useHeicFallback(firstImage || "");
 
-    return (
+    if (!opened && hasPrivateContent(snap)) return <Link href={`/post/${snap.author}/${snap.permlink}`}><PrivateCover post={snap} alt={snap.title || "Private snap"} /></Link>;
+
+    const tile = (
       <Box
         position="relative"
         cursor="pointer"
-        onClick={onClick}
+        onClick={opened ? undefined : onClick}
+        display="block"
         _hover={{
           transform: "scale(1.02)",
           transition: "transform 0.2s",
@@ -44,7 +54,7 @@ const SnapGridItem = React.memo(
         bg="muted"
         width="100%"
       >
-        {firstImage ? (
+        {photo ? <PrivateImage image={photo} index={0} /> : firstImage ? (
           <Image
             src={imageSrc}
             alt="Snap content"
@@ -85,6 +95,7 @@ const SnapGridItem = React.memo(
         )}
       </Box>
     );
+    return opened ? <Link href={`/post/${snap.author}/${snap.permlink}`}>{tile}</Link> : tile;
   }
 );
 
@@ -97,25 +108,6 @@ export default function SnapsGrid({ username, hasSoftSnaps }: SnapsGridProps) {
   const [selectedSnapIndex, setSelectedSnapIndex] = useState<number>(0);
   const [hasCheckedUrl, setHasCheckedUrl] = useState<boolean>(false);
   const sentinelRef = React.useRef<HTMLDivElement | null>(null);
-
-  // Preload thumbnails for video snaps to improve perceived performance
-  useEffect(() => {
-    if (snaps.length > 0) {
-      const videoUrls = snaps
-        .filter((snap) => snap.media.videos.length > 0)
-        .slice(0, 6) // Only preload first 6 videos
-        .map((snap) => snap.media.videos[0])
-        // Skip platform embed pages — preloadThumbnails resolves posters via the
-        // IPFS metadata route, which 404s for Odysee and YouTube URLs.
-        .filter((url) => !/(^|\.)odysee\.com/i.test(url) && !isYouTubeUrl(url));
-
-      if (videoUrls.length > 0) {
-        preloadThumbnails(videoUrls).catch((error) => {
-          // Preload errors handled silently for production
-        });
-      }
-    }
-  }, [snaps]);
 
   // Memoize URL parsing to avoid repeated calculations
   const urlPermlink = useMemo(() => {

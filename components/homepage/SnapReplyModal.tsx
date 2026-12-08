@@ -16,6 +16,7 @@ import SnapComposer from "./SnapComposer";
 import { Discussion } from "@hiveio/dhive";
 import { CloseIcon } from "@chakra-ui/icons";
 import { EnhancedMarkdownRenderer } from "@/components/markdown/EnhancedMarkdownRenderer";
+import { publicPostPreview } from "@/lib/hive/privatePostPreview";
 import { getPostDate } from "@/lib/utils/GetPostDate";
 
 interface SnapReplyModalProps {
@@ -72,7 +73,7 @@ export default function SnapReplyModal({
         </ModalHeader>
         <ModalBody>
           <Box pb={6}>
-            <EnhancedMarkdownRenderer content={discussion.body} />
+            <EnhancedMarkdownRenderer content={publicPostPreview(discussion).body} />
           </Box>
           <SnapComposer
             pa={discussion.author}

@@ -1,4 +1,11 @@
+import { usePrivateProfile } from "@/contexts/PrivateProfileSession";
+import { unlockedThumbnail } from "@/lib/utils/unlockedThumbnail";
+import { readPrivatePostImages } from "@/lib/hive/privatePostImages";
+import PrivateImage from "./PrivateImage";
+import PrivateCover from "@/components/shared/PrivateCover";
+import { hasPrivateContent, publicPostPreview } from "@/lib/hive/privatePostPreview";
 import dynamic from "next/dynamic";
+import NextLink from "next/link";
 import {
   Box,
   Image,
@@ -71,11 +78,17 @@ interface PostCardProps {
 }
 
 export default function PostCard({
-  post,
+  post: rawPost,
   listView = false,
   hideAuthorInfo = false,
 }: PostCardProps) {
-  const { title, author, body, json_metadata, created } = post;
+  const opened = usePrivateProfile()?.read(rawPost);
+  const isLocked = hasPrivateContent(rawPost);
+  const post = useMemo(() => publicPostPreview(rawPost), [rawPost]);
+  const { author, json_metadata, created } = post;
+  const title = opened?.title ?? post.title;
+  const body = opened?.body ?? post.body;
+  const privatePhoto = useMemo(() => readPrivatePostImages(opened?.metadata)[0], [opened]);
   const postDate = getPostDate(created);
 
   // Use useMemo to parse JSON only when json_metadata changes
@@ -96,7 +109,7 @@ export default function PostCard({
     softPost?.user?.avatar_url ||
     `https://images.hive.blog/u/${author}/avatar/sm`;
   const [isDeleted, setIsDeleted] = useState(false);
-  const deletion = usePostDelete(post, {
+  const deletion = usePostDelete(rawPost, {
     softPostUserId: softPost?.user?.id,
     onDeleted: () => setIsDeleted(true),
     onRestored: () => setIsDeleted(false),
@@ -106,7 +119,9 @@ export default function PostCard({
     <PostOwnerMenuItems
       author={post.author}
       permlink={post.permlink}
-      canEdit={!deletion.requiresHiveAccount}
+      locked={isLocked}
+      canMigrate={!deletion.requiresHiveAccount && !softPost?.user && !rawPost.parent_author}
+      canEdit={post === rawPost && !deletion.requiresHiveAccount}
       onDelete={deletion.requestDelete}
       isDeleting={deletion.isDeleting}
     />
@@ -236,6 +251,12 @@ export default function PostCard({
   }, [body, listView]);
 
   const mediaData = useMemo(() => {
+    if (opened) {
+      if (privatePhoto) return { imageUrls: [] };
+      const images = [unlockedThumbnail(opened), ...extractImageUrls(body), ...normalizeMetadataImages(opened.metadata)];
+      return { imageUrls: [...new Set(images.filter((url): url is string => !!url && !failedImages.has(url)))] };
+    }
+    if (isLocked) return { imageUrls: ["/images/private-post-noise.png"] };
     const optimize = (imgs: string[]) =>
       Array.from(new Set(imgs))
         .filter((img) => typeof img === "string" && img.length > 0 && !failedImages.has(img))
@@ -267,7 +288,7 @@ export default function PostCard({
     }
 
     return { imageUrls: [default_thumbnail] };
-  }, [body, json_metadata, failedImages, default_thumbnail]);
+  }, [opened, privatePhoto, isLocked, body, json_metadata, failedImages, default_thumbnail]);
 
   const { imageUrls } = mediaData;
   const hasMultipleImages = imageUrls.length > 1;
@@ -314,6 +335,7 @@ export default function PostCard({
 
   // Enhanced function to handle image load errors with fallback
   function handleImageError(e: React.SyntheticEvent<HTMLImageElement, Event>) {
+    if (isLocked && !opened) return;
     const img = e.currentTarget;
     const originalSrc = img.src;
 
@@ -454,7 +476,7 @@ export default function PostCard({
           justifyContent="center"
           bg="muted"
         >
-          {imageUrls.length > 0 ? (
+          {privatePhoto ? <PrivateImage image={privatePhoto} index={0} /> : isLocked && !opened ? <PrivateCover post={rawPost} alt={title} style={{height:"100%"}} /> : imageUrls.length > 0 ? (
             <Image
               src={imageUrls[0]}
               alt={title}
@@ -484,6 +506,7 @@ export default function PostCard({
         <Flex direction="column" flex={1} p={4} minW={0}>
           <Box flex={1} overflow="hidden">
             <Link
+              as={NextLink}
               href={`/post/${author}/${post.permlink}`}
             >
               <Text
@@ -763,7 +786,7 @@ export default function PostCard({
               justifyContent="center"
               zIndex={2}
             >
-               {imageUrls.length > 0 ? (
+               {privatePhoto ? <PrivateImage image={privatePhoto} index={0} /> : isLocked && !opened ? <PrivateCover post={rawPost} alt={title} style={{height:200}} /> : imageUrls.length > 0 ? (
                  hasMultipleImages ? (
                    <Swiper
                      spaceBetween={10}
@@ -864,6 +887,7 @@ export default function PostCard({
 
             {/* Title Section with border separator */}
             <Link
+              as={NextLink}
               href={`/post/${author}/${post.permlink}`}
               _hover={{ textDecoration: "none" }}
               style={{ display: "block" }}

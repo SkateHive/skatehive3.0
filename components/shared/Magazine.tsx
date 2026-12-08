@@ -1,4 +1,8 @@
 "use client";
+import { usePrivateProfile } from "@/contexts/PrivateProfileSession";
+import PrivatePostBody from "@/components/blog/PrivatePostBody";
+import PrivateCover from "@/components/shared/PrivateCover";
+import { hasPrivateContent, publicPostPreview } from "@/lib/hive/privatePostPreview";
 import { useState, useRef, useMemo, useEffect, lazy, Suspense } from "react";
 import {
   Box,
@@ -183,6 +187,7 @@ export interface MagazineProps {
 }
 
 export default function Magazine(props: MagazineProps) {
+  const session = usePrivateProfile();
   const flipBookRef = useRef<any>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isInitialized, setIsInitialized] = useState(false);
@@ -192,19 +197,10 @@ export default function Magazine(props: MagazineProps) {
   const { tweaks } = usePostProseTweaks();
   const proseStyleVars = useMemo(
     () => {
-      // Start from the shared prose vars, then LOCK the color + font vars
-      // to paper-mode values. The flipbook has a fixed editorial look
-      // (cream paper, dark ink, readable serif) so it must NOT inherit the
-      // user's active Chakra theme or their custom prose tweaks. Font
-      // stack matches the post page's serif preset so long reads feel like
-      // a magazine, not a UI panel.
-      const base = buildProseStyleVars(tweaks);
-      const READABLE_SERIF =
-        "'Iowan Old Style', 'Charter', 'Palatino', 'Palatino Linotype', 'Georgia', 'Times New Roman', serif";
       return {
-        ...base,
-        ["--pp-font" as string]: READABLE_SERIF,
-        ["--pp-heading-font" as string]: READABLE_SERIF,
+        ...buildProseStyleVars(tweaks),
+        "--pp-font": "var(--chakra-fonts-body)",
+        "--pp-heading-font": "var(--chakra-fonts-heading)",
         ["--pp-color" as string]: "#141414",
         ["--pp-accent" as string]: "#8b2828",
         ["--pp-heading-color" as string]: "#0e0d0c",
@@ -246,8 +242,8 @@ export default function Magazine(props: MagazineProps) {
     const finalPosts = shouldFetchPosts
       ? magazinePosts.posts
       : props.posts || [];
-    return finalPosts;
-  }, [magazinePosts.posts, props.posts, shouldFetchPosts]);
+    return finalPosts.map(post => ({ ...publicPostPreview(post), opened: session?.read(post) }));
+  }, [magazinePosts.posts, props.posts, shouldFetchPosts, session]);
 
   // Optimize initialization for better performance
   useEffect(() => {
@@ -518,7 +514,7 @@ export default function Magazine(props: MagazineProps) {
               )}
             </Box>
           </Box>
-          {[...filteredPosts.map((post: Discussion, index) => {
+          {[...filteredPosts.map((post: Discussion & {opened?: import("@/public/private-magposts/crypto.mjs").PrivatePayload}, index) => {
             const isLeftPage = index % 2 === 0;
             const pageBorderRadius = isLeftPage
               ? "16px 0 0 0px"
@@ -569,7 +565,7 @@ export default function Magazine(props: MagazineProps) {
                   className="magazine-title"
                   color={PAPER.headline}
                 >
-                  {post.title}
+                  {post.opened?.title || post.title}
                 </Heading>
                 <Box className="magazine-rule" />
                 <Box
@@ -588,7 +584,11 @@ export default function Magazine(props: MagazineProps) {
                   data-hr-style={tweaks.hrStyle}
                   data-link-underline={tweaks.linkUnderline}
                 >
-                  {!isInitialized ? (
+                  {post.opened ? <PrivatePostBody plain={post.opened} /> : hasPrivateContent(post) ? (
+                    <a href={`/post/${encodeURIComponent(post.author)}/${encodeURIComponent(post.permlink)}`}>
+                      <PrivateCover post={post} alt={post.title} />
+                    </a>
+                  ) : !isInitialized ? (
                     <Box
                       display="flex"
                       justifyContent="center"
