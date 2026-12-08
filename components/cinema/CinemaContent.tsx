@@ -44,35 +44,18 @@ import {
   FaTimes,
 } from "react-icons/fa";
 import { SiOdysee, SiYoutube } from "react-icons/si";
-import cinemaData from "@/public/data/cinema.json";
-
-// ─── Types ───────────────────────────────────────────────
-
-interface CinemaVideo {
-  slug: string;
-  title: string;
-  brand: string;
-  year: number | null;
-  embedUrl: string;
-  thumbnail: string;
-  description: string;
-  channel: string;
-  link: string;
-  soundtrack?: { part: string; song: string }[];
-  skaters?: string[];
-  cast?: string[];
-  dataSource?: string;
-  svsSlug?: string;
-}
+import type { CinemaDetails, CinemaListItem as CinemaVideo } from "@/lib/cinema/catalog";
+import { hiveThumbnail } from "@/lib/utils/hiveThumbnail";
 
 const VIDEOS_PER_PAGE = 15;
 
 // Priority brands shown first, then rest by frequency
 const PRIORITY_BRANDS = ["Girl", "Zero", "Huflez", "éS"];
-const TOP_BRANDS = [
-  ...PRIORITY_BRANDS.filter((b) => cinemaData.brands.includes(b)),
-  ...cinemaData.brands.filter((b) => !PRIORITY_BRANDS.includes(b)),
-].slice(0, 25);
+const topBrands = (brands: string[]) =>
+  [
+    ...PRIORITY_BRANDS.filter((b) => brands.includes(b)),
+    ...brands.filter((b) => !PRIORITY_BRANDS.includes(b)),
+  ].slice(0, 25);
 
 // Brand name → logo filename mapping
 const BRAND_LOGOS: Record<string, string> = {
@@ -146,7 +129,7 @@ const PlaylistItem = React.memo(function PlaylistItem({
           {isActive ? <Icon as={FaPlay} boxSize={2.5} color="primary" /> : index + 1}
         </Text>
         <Box position="relative" w="120px" h="68px" flexShrink={0} borderRadius="sm" overflow="hidden" bg="background">
-          <Image src={video.thumbnail} alt={video.title} w="100%" h="100%" objectFit="cover" />
+          <Image src={hiveThumbnail(video.thumbnail)} alt={video.title} loading="lazy" w="100%" h="100%" objectFit="cover" />
           {video.year && (
             <Text position="absolute" bottom={0} right={0} fontFamily="mono" fontSize="2xs"
               bg="blackAlpha.800" color="white" px={1}>{video.year}</Text>
@@ -177,9 +160,16 @@ function brandToSlug(brand: string): string {
   return brand.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
 }
 
-export default function CinemaContent({ initialBrand }: { initialBrand?: string }) {
+export default function CinemaContent({
+  initialBrand,
+  videos,
+  brands,
+}: {
+  initialBrand?: string;
+  videos: CinemaVideo[];
+  brands: string[];
+}) {
   const router = useRouter();
-  const videos = cinemaData.videos as CinemaVideo[];
   const [selectedBrand, setSelectedBrand] = useState<string | null>(initialBrand || null);
   const [searchQuery, setSearchQuery] = useState("");
   const [currentPage, setCurrentPage] = useState(0);
@@ -211,7 +201,24 @@ export default function CinemaContent({ initialBrand }: { initialBrand?: string 
     return filteredVideos.slice(start, start + VIDEOS_PER_PAGE);
   }, [filteredVideos, currentPage]);
 
+  const brandChips = useMemo(() => topBrands(brands), [brands]);
   const activeVideo = paginatedVideos[activeIndex] || null;
+
+  // Description and soundtrack load for the playing film only.
+  const activeSlug = activeVideo?.slug;
+  const [details, setDetails] = useState<(CinemaDetails & { slug: string }) | null>(null);
+  useEffect(() => {
+    if (!activeSlug) return;
+    let cancelled = false;
+    fetch(`/data/cinema/${activeSlug}.json`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((d: CinemaDetails | null) => {
+        if (!cancelled && d) setDetails({ ...d, slug: activeSlug });
+      })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, [activeSlug]);
+  const activeDetails = details?.slug === activeSlug ? details : null;
 
   // Reset when filter/page/search changes
   useEffect(() => { setActiveIndex(0); }, [currentPage, selectedBrand, searchQuery]);
@@ -322,7 +329,7 @@ export default function CinemaContent({ initialBrand }: { initialBrand?: string 
               {videos.length} Films
             </Badge>
             <Badge colorScheme="green" fontSize="sm" px={3} py={1}>
-              {cinemaData.brands.length} Brands
+              {brands.length} Brands
             </Badge>
           </HStack>
         </VStack>
@@ -399,7 +406,7 @@ export default function CinemaContent({ initialBrand }: { initialBrand?: string 
                 >
                   All ({videos.length})
                 </Button>
-                {TOP_BRANDS.map((brand) => {
+                {brandChips.map((brand) => {
                   const count = videos.filter((v) => v.brand === brand).length;
                   const isActive = selectedBrand === brand;
                   const logo = getBrandLogo(brand);
@@ -528,20 +535,20 @@ export default function CinemaContent({ initialBrand }: { initialBrand?: string 
                 )}
               </HStack>
 
-              {activeVideo?.description && (
+              {activeDetails?.description && (
                 <Text fontFamily="mono" fontSize="xs" color="gray.500" mt={3} noOfLines={3}>
-                  {activeVideo.description}
+                  {activeDetails.description}
                 </Text>
               )}
 
               {/* Soundtrack (collapsed) */}
-              {activeVideo?.soundtrack && activeVideo.soundtrack.length > 0 && (
+              {activeDetails?.soundtrack && activeDetails.soundtrack.length > 0 && (
                 <Box mt={3}>
                   <Accordion allowToggle>
                     <AccordionItem border="none">
                       <AccordionButton px={0} py={1} _hover={{ bg: "transparent" }}>
                         <Text fontFamily="mono" fontSize="xs" color="primary" flex={1} textAlign="left">
-                          🎵 Soundtrack ({activeVideo.soundtrack.length} songs)
+                          🎵 Soundtrack ({activeDetails.soundtrack.length} songs)
                         </Text>
                         <AccordionIcon />
                       </AccordionButton>
@@ -556,7 +563,7 @@ export default function CinemaContent({ initialBrand }: { initialBrand?: string 
                           "&:hover": { scrollbarColor: "rgba(255,255,255,0.3) transparent" }
                         }}>
                         <VStack align="stretch" spacing={1}>
-                          {activeVideo.soundtrack.map((track, i) => (
+                          {activeDetails.soundtrack.map((track, i) => (
                             <Box key={i}>
                               <HStack spacing={3} align="center" justify="space-between" p={2} borderRadius="sm"
                                 bg={playingSong === i ? "whiteAlpha.100" : "transparent"} _hover={{ bg: "whiteAlpha.50" }}>

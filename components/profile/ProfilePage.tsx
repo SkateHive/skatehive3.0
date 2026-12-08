@@ -19,6 +19,7 @@ import VideoPartsView from "./VideoPartsView";
 
 // Import modular components
 // ProfileCoverImage removed - now integrated into ProfileHeaderWrapper
+import PrivateProfileControl from "./PrivateProfileControl";
 import ProfileHeader from "./ProfileHeader";
 import ViewModeSelector from "./ViewModeSelector";
 import MagazineModal from "../shared/MagazineModal";
@@ -41,6 +42,8 @@ import { useTranslations } from "@/lib/i18n/hooks";
 import { useUserbaseAuth } from "@/contexts/UserbaseAuthContext";
 import { Discussion } from "@hiveio/dhive";
 import MoreFromAuthor from "@/components/user/MoreFromAuthor";
+import { clearUserSnapsPrefetch, prefetchUserSnaps } from "@/lib/profile/userSnapsFeed";
+import { validateHiveUsernameFormat } from "@/lib/utils/hiveAccountUtils";
 
 // Memoized SnapsGrid to prevent unnecessary re-renders
 const MemoizedSnapsGrid = memo(function MemoizedSnapsGrid({
@@ -88,6 +91,7 @@ const ContentViews = memo(function ContentViews({
     profileData: ProfileData;
     username: string;
     onProfileUpdate: (data: Partial<ProfileData>) => void;
+    isOwner?: boolean;
   };
   username: string;
   snapsUsername?: string | null;
@@ -349,8 +353,8 @@ const ContentViewsWithData = memo(function ContentViewsWithData({
   closeMagazine: () => void;
 }) {
   useProfileDebug("ContentViewsWithData");
-  // Fetch Hive posts only when on a tab that needs them
-  const needsHivePosts = viewMode !== "casts";
+  // Fetch Hive posts only on the tabs that show them (not snaps, videoparts, casts)
+  const needsHivePosts = ["grid", "list", "magazine"].includes(viewMode);
   const {
     posts: hivePosts,
     fetchPosts: fetchHivePosts,
@@ -556,6 +560,15 @@ const ProfilePage = memo(function ProfilePage({ username }: ProfilePageProps) {
   const { viewMode, handleViewModeChange, closeMagazine } = useViewMode();
 
   const isMobile = useIsMobile();
+
+  // The URL already names the Hive account, so start the snaps request now
+  // instead of after get_accounts resolves and the grid mounts.
+  useEffect(() => {
+    if (viewMode !== "snaps" || isEvmAddress) return;
+    if (validateHiveUsernameFormat(username).isValid) prefetchUserSnaps(username);
+    return () => clearUserSnapsPrefetch(username);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [username]);
 
   // Debounce timer ref for view mode changes
   const viewModeTimer = useRef<NodeJS.Timeout | null>(null);
@@ -781,8 +794,14 @@ const ProfilePage = memo(function ProfilePage({ username }: ProfilePageProps) {
       profileData: hiveAccount ? profileData : activeProfileData,
       username: hiveLookupHandle || username,
       onProfileUpdate: updateProfileData,
+      // Compare the viewer's Hive account, not profileData.name (the display
+      // name), which rarely equals the handle and hid the add/remove buttons.
+      isOwner:
+        !!viewerHiveUsername &&
+        !!hiveLookupHandle &&
+        viewerHiveUsername.toLowerCase() === hiveLookupHandle.toLowerCase(),
     }),
-    [activeProfileData, hiveAccount, profileData, hiveLookupHandle, username, updateProfileData]
+    [activeProfileData, hiveAccount, profileData, hiveLookupHandle, username, updateProfileData, viewerHiveUsername]
   );
 
   // Use ref for debug payload — mutate in-place to keep stable object identity
@@ -938,6 +957,7 @@ const ProfilePage = memo(function ProfilePage({ username }: ProfilePageProps) {
               userbaseUserId={userbaseUser?.id}
             />
 
+            <PrivateProfileControl author={hivePostsHandle} />
             {/* View Mode Selector */}
             <ViewModeSelector
               viewMode={viewMode}
@@ -987,6 +1007,7 @@ const ProfilePage = memo(function ProfilePage({ username }: ProfilePageProps) {
       {/* Edit Userbase Profile Modal */}
       {isUserbaseEditModalOpen && userbaseUser && (
         <EditUserbaseProfile
+          hiveAuthor={hivePostsHandle || undefined}
           isOpen={isUserbaseEditModalOpen}
           onClose={handleUserbaseEditModalClose}
           profileData={{

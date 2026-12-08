@@ -1,4 +1,7 @@
+import { checkDiscussionRoot } from "./discussionAccess";
+import { publicPostPreview } from "@/lib/hive/privatePostPreview";
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import HiveClient from "@/lib/hive/hiveclient";
 import type { Discussion } from "@hiveio/dhive";
 
@@ -34,6 +37,15 @@ function isPlausiblePermlink(permlink: unknown): permlink is string {
   );
 }
 
+// A reply page cached by ISR must also expire when its ancestor becomes private.
+function loadAncestor(author: string, permlink: string): Promise<Discussion> {
+  return unstable_cache(
+    () => HiveClient.database.call("get_content", [author, permlink]),
+    ["hive-discussion-ancestor", author, permlink],
+    { tags: [`hive-og:${author}/${permlink}`.slice(0, 256)], revalidate: 60 },
+  )();
+}
+
 /**
  * Fetch a single Hive post/comment by author + permlink.
  * De-duplicated per request via `cache()`.
@@ -47,7 +59,7 @@ export const getPostContent = cache(
         permlink,
       ])) as Discussion;
       if (!post || !post.author) return null;
-      return post;
+      return publicPostPreview(await checkDiscussionRoot(post, loadAncestor));
     } catch (error) {
       console.error(
         `[getPostContent] @${cleanAuthor(author)}/${permlink}:`,

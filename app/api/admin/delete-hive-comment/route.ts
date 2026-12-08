@@ -1,13 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { Client, PrivateKey, Operation } from '@hiveio/dhive';
+import { HIVE_NODES } from "@/lib/hive/nodes";
 
-const HIVE_API_NODES = [
-  'https://api.hive.blog',
-  'https://anyx.io',
-  'https://api.deathwing.me',
-];
-
-const client = new Client(HIVE_API_NODES);
+const client = new Client(HIVE_NODES);
 
 interface DeleteCommentRequest {
   author: string;

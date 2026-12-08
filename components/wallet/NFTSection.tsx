@@ -18,11 +18,11 @@ import {
   Code,
 } from "@chakra-ui/react";
 import { useState, useMemo, useEffect } from "react";
+import { usePortfolioContext } from "@/contexts/PortfolioContext";
 import { FaBug, FaExternalLinkAlt } from "react-icons/fa";
 
 const IS_DEV = process.env.NODE_ENV === "development";
 import { useAccount } from "wagmi";
-import { usePortfolioContext } from "../../contexts/PortfolioContext";
 import { DAO_ADDRESSES, ETH_ADDRESSES } from "@/config/app.config";
 
 /** Map raw network strings (e.g. "BASE_MAINNET", "base", "ETHEREUM") → Zapper path segment */
@@ -184,25 +184,49 @@ function NFTCard({ nft, index, formatEthValue }: { nft: any; index: number; form
 
 export default function NFTSection() {
   const { isConnected, address } = useAccount();
-  const { portfolio, isLoading, error } = usePortfolioContext();
+  const { refreshCount } = usePortfolioContext();
   const [hideFloorless, setHideFloorless] = useState(false);
   const [isMounted, setIsMounted] = useState(false);
   const [daoNFTs, setDaoNFTs] = useState<any[]>([]);
+  const [portfolioNFTs, setPortfolioNFTs] = useState<any[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => { setIsMounted(true); }, []);
 
   // Fetch Skatehive DAO NFTs from Nouns Builder subgraph
   useEffect(() => {
     if (!address) return;
+    setDaoNFTs([]); // same as below: no other wallet's NFTs while this one loads
     fetch(`/api/dao/tokens/${address}`)
       .then((r) => r.json())
       .then((data) => { if (data.nfts) setDaoNFTs(data.nfts); })
       .catch(console.error);
   }, [address]);
 
-  const filteredNFTs = useMemo(() => {
-    const portfolioNFTs = portfolio?.nfts ?? [];
+  // NFTs are left out of the main portfolio response (size and latency); the Art tab asks for them.
+  useEffect(() => {
+    if (!address) return;
+    let cancelled = false;
+    setPortfolioNFTs([]); // another wallet's NFTs must not linger while this one loads
+    setIsLoading(true);
+    setError(null);
+    // After a refresh, skip the CDN copy like the portfolio does (?fresh=).
+    fetch(`/api/portfolio/${address}?only=nfts${refreshCount ? `&fresh=${Date.now()}` : ""}`)
+      .then(async (r) => {
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.message || "Failed to load NFTs");
+        if (!cancelled) setPortfolioNFTs(Array.isArray(data.nfts) ? data.nfts : []);
+      })
+      .catch((err) => {
+        console.error(err);
+        if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load NFTs");
+      })
+      .finally(() => { if (!cancelled) setIsLoading(false); });
+    return () => { cancelled = true; };
+  }, [address, refreshCount]);
 
+  const filteredNFTs = useMemo(() => {
     // Merge: keep portfolio NFTs that are Gnars, plus all DAO NFTs from subgraph.
     // Deduplicate by tokenId + contract address.
     const seen = new Set<string>();
@@ -233,7 +257,7 @@ export default function NFTSection() {
     return nfts.sort((a: any, b: any) =>
       parseFloat(b.token?.estimatedValueEth || "0") - parseFloat(a.token?.estimatedValueEth || "0")
     );
-  }, [portfolio?.nfts, daoNFTs, hideFloorless]);
+  }, [portfolioNFTs, daoNFTs, hideFloorless]);
 
   const formatEthValue = (ethString: string) => {
     const value = parseFloat(ethString);
@@ -277,7 +301,7 @@ export default function NFTSection() {
         </Alert>
       )}
 
-      {filteredNFTs.length === 0 && !isLoading && (
+      {filteredNFTs.length === 0 && !isLoading && !error && (
         <Box py={12} textAlign="center">
           <Text color="dim">No Gnars or Skatehive DAO NFTs found</Text>
         </Box>

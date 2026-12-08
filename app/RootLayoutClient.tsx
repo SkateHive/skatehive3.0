@@ -31,7 +31,21 @@ const IOSAppBanner = dynamic(() => import("@/components/shared/IOSAppBanner"), {
 const HZCEasterEgg = dynamic(() => import("@/components/shared/HZCEasterEgg"), { ssr: false });
 const WindowDock = dynamic(() => import("@/components/shared/WindowDock"), { ssr: false });
 
-export default function RootLayoutClient({
+import { PrivateProfileProvider } from "@/contexts/PrivateProfileSession";
+import { LocaleProvider } from "@/contexts/LocaleContext";
+
+export default function RootLayoutClient({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  if (pathname?.startsWith("/embed/")) {
+    return <LocaleProvider>
+      <style>{`#splash-root { display: none !important } #app-root { display: block !important } html, body { overflow: auto !important }`}</style>
+      {children}
+    </LocaleProvider>;
+  }
+  return <SiteLayout>{children}</SiteLayout>;
+}
+
+function SiteLayout({
   children,
 }: {
   children: React.ReactNode;
@@ -104,34 +118,12 @@ export default function RootLayoutClient({
     }
   }, []);
 
-  // Only show splash screen after hydration to avoid SSR/client mismatch
-  if (!isHydrated) {
-    return (
-      <>
-        <Providers>
-          <NotificationProvider>
-            <InnerLayout
-              searchProps={{ isSearchOpen, setIsSearchOpen }}
-              airdropProps={{
-                isAirdropOpen,
-                onAirdropOpen,
-                onAirdropClose,
-                leaderboardData,
-              }}
-            >
-              {children}
-            </InnerLayout>
-          </NotificationProvider>
-        </Providers>
-      </>
-    );
-  }
-
-  if (loading) return <SplashScreen onFinish={() => setLoading(false)} />;
-
+  // The splash is an overlay on the already mounted tree: swapping the tree for
+  // it remounted every provider and repeated all first-load requests.
   return (
     <>
-      <InitFrameSDK />
+      {isHydrated && loading && <SplashScreen onFinish={() => setLoading(false)} />}
+      {!loading && <InitFrameSDK />}
       <Providers>
         <NotificationProvider>
           <InnerLayout
@@ -266,7 +258,7 @@ function InnerLayout({
             },
           }}
         >
-          {children}
+          <PrivateProfileProvider>{children}</PrivateProfileProvider>
           {/* isMobile is undefined until the breakpoint resolves; wait for an
               explicit desktop result so the footer never flashes on mobile. */}
           {isMobile === false && !hasInfiniteScroll && <FooterLinks />}

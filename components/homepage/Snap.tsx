@@ -1,3 +1,10 @@
+import { postPrivacyUrl } from "@/lib/hive/postPrivacyUrl";
+import { usePrivateProfile } from "@/contexts/PrivateProfileSession";
+import PrivatePostBody from "@/components/blog/PrivatePostBody";
+import type { PrivatePayload } from "@/public/private-magposts/crypto.mjs";
+import PrivateCover from "@/components/shared/PrivateCover";
+import { useTranslations } from "@/lib/i18n/hooks";
+import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
 import {
   Box,
   Text,
@@ -17,6 +24,7 @@ import {
   useColorModeValue,
 } from "@chakra-ui/react";
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import { DeleteIcon } from "@chakra-ui/icons";
 import { Discussion } from "@hiveio/dhive";
 import { FaRegComment } from "react-icons/fa";
@@ -30,7 +38,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { getPayoutValue } from "@/lib/hive/client-functions";
 import { callHiveApi } from "@/lib/hive/client-proxy";
 import { EnhancedMarkdownRenderer } from "@/components/markdown/EnhancedMarkdownRenderer";
-import { getPostDate } from "@/lib/utils/GetPostDate";
+import { formatSnapDate } from "@/lib/utils/GetPostDate";
 import SnapComposer from "./SnapComposer";
 import { UpvoteButton } from "@/components/shared";
 import { ErrorBoundaryWithReport } from "@/components/shared/ErrorBoundary";
@@ -108,7 +116,25 @@ interface SnapProps {
   isCommentRow?: boolean;
 }
 
-const Snap = React.memo(function Snap({
+const Snap = React.memo(function Snap(props: SnapProps) {
+  const t = useTranslations("privateReader");
+  const { discussion } = props;
+  const opened = usePrivateProfile()?.read(discussion);
+  if (!opened && hasPrivateContent(discussion)) {
+    return (
+      <Box p={4}>
+        <a href={`/post/${encodeURIComponent(discussion.author)}/${encodeURIComponent(discussion.permlink)}`}>
+          <PrivateCover post={discussion} style={{maxWidth:320}} />
+          🔒 {t("title")} · @{discussion.author}
+        </a>
+      </Box>
+    );
+  }
+  return <PublicSnap {...props} opened={opened} />;
+});
+
+function PublicSnap({
+  opened,
   discussion,
   onOpen,
   setReply,
@@ -117,8 +143,10 @@ const Snap = React.memo(function Snap({
   onDelete,
   hasFollowingThreadRow = false,
   isCommentRow = false,
-}: SnapProps) {
+}: SnapProps & { opened?: PrivatePayload }) {
   const { user: walletUser, aioha } = useAioha();
+  const privacy = useTranslations("postPrivacy");
+  const router = useRouter();
   const { handle: effectiveUser } = useEffectiveHiveUser();
   const isModerator = useIsAdmin();
   // Moderator-only preview dialog for the Instagram force-post action.
@@ -133,7 +161,13 @@ const Snap = React.memo(function Snap({
     estimateVoteValue,
   } = useHivePower(effectiveUser || "");
   const { voteWeight: userVoteWeight, disableSlider } = useVoteWeightContext();
-  const commentDate = getPostDate(discussion.created);
+  // null until mount. Home cards come in the ISR HTML, so anything that
+  // depends on the clock or on the viewer (Aioha loads the Keychain user before
+  // hydration) waits for it, or the first client render would not match.
+  const [now, setNow] = useState<number | null>(null);
+  useEffect(() => setNow(Date.now()), []);
+  const mounted = now !== null;
+  const commentDate = formatSnapDate(discussion.created, now);
   const safeUser = useMemo(
     () => extractSafeUser(discussion.json_metadata),
     [discussion.json_metadata]
@@ -305,7 +339,7 @@ const Snap = React.memo(function Snap({
     [discussion.active_votes, effectiveUser, hasSoftVote]
   );
   const [votedOverride, setVotedOverride] = useState(false);
-  const voted = votedOverride || derivedVoted;
+  const voted = mounted && (votedOverride || derivedVoted);
   const { iconState, markJustVoted } = useVoteIconState({
     voted,
     enableTipping: true,
@@ -424,11 +458,19 @@ const Snap = React.memo(function Snap({
   }
 
   async function handleReplyButtonClick(permlink: string) {
+    if (opened) {
+      router.push(`/post/${discussion.author}/${permlink}#comments`);
+      return;
+    }
     setInlineComposerStates((prev: Record<string, boolean>) => ({
       ...prev,
       [permlink]: !prev[permlink],
     }));
-    if (!inlineComposerStates[permlink]) {
+    // A thread from useComments already holds its replies; don't fetch them again.
+    const loaded = discussion.replies as unknown[] | undefined;
+    if (!inlineComposerStates[permlink] && loaded?.length && typeof loaded[0] === "object") {
+      setInlineRepliesMap((prev) => ({ ...prev, [permlink]: prev[permlink] ?? (loaded as Discussion[]) }));
+    } else if (!inlineComposerStates[permlink]) {
       setInlineRepliesLoading((prev) => ({ ...prev, [permlink]: true }));
       try {
         const replies = await fetchFilteredReplies(
@@ -450,6 +492,7 @@ const Snap = React.memo(function Snap({
 
   // Show sponsor CTA if: lite account, viewer has Hive, not own post
   const showSponsorCTA =
+    mounted &&
     !sponsorStatusLoading &&
     isLite &&
     softPost?.user?.id &&
@@ -545,7 +588,7 @@ const Snap = React.memo(function Snap({
                   color={"primary"}
                 />
                 <MenuList bg={"background"} color={"primary"}>
-                  {canEditThisPost && (
+                  {mounted && !opened && canEditThisPost && (
                     <MenuItem
                       onClick={handleEditClick}
                       bg={"background"}
@@ -555,7 +598,10 @@ const Snap = React.memo(function Snap({
                       Edit
                     </MenuItem>
                   )}
-                  {deletion.canDeleteThisPost && (
+                  {mounted && effectiveUser === discussion.author && !safeUser && !softPost?.user && discussion.parent_author === "peak.snaps" && discussion.parent_permlink?.startsWith("snap-container-") && (
+                    <MenuItem as="a" href={postPrivacyUrl(discussion.author,discussion.permlink)}>{privacy(opened ? "change" : "encrypt")}</MenuItem>
+                  )}
+                  {mounted && deletion.canDeleteThisPost && (
                     <MenuItem
                       onClick={deletion.requestDelete}
                       bg={"background"}
@@ -566,7 +612,7 @@ const Snap = React.memo(function Snap({
                       Delete
                     </MenuItem>
                   )}
-                  {isModerator && (
+                  {mounted && !opened && isModerator && (
                     <MenuItem
                       onClick={handleOpenIgPreview}
                       bg={"background"}
@@ -596,7 +642,7 @@ const Snap = React.memo(function Snap({
             the line for that whole stretch and the chain would read as two
             disconnected stubs on any comment carrying a video. */}
         <Box pl={contentPl}>
-          <MediaRenderer mediaContent={media} fullContent={discussion.body} />
+          {!opened && <MediaRenderer mediaContent={media} fullContent={discussion.body} />}
         </Box>
 
         {/* On a comment, body and actions align under the author name, which is
@@ -605,7 +651,7 @@ const Snap = React.memo(function Snap({
             column would just be an empty strip down the left of every post. */}
         <Box pl={contentPl}>
           <Box sx={{ p: { marginBottom: "1rem", lineHeight: "1.6" } }}>
-            <EnhancedMarkdownRenderer content={text} />
+            {opened ? <PrivatePostBody plain={opened} /> : <EnhancedMarkdownRenderer content={text} />}
           </Box>
 
           {!showSlider && (
@@ -878,7 +924,7 @@ const Snap = React.memo(function Snap({
         isSaving={isSaving}
       />
 
-      {deletion.canDeleteThisPost && <DeletePostDialog deletion={deletion} />}
+      {mounted && deletion.canDeleteThisPost && <DeletePostDialog deletion={deletion} />}
 
       {/* Sponsorship Modal */}
       {showSponsorCTA && softPost?.user && softPost.user.handle && viewerHiveUsername && (
@@ -919,6 +965,6 @@ const Snap = React.memo(function Snap({
       )}
     </Box>
   );
-});
+}
 
 export default Snap;

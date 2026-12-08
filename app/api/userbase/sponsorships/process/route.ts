@@ -5,6 +5,7 @@ import { storeEncryptedKey } from '@/lib/userbase/keyManagement';
 import { sendSponsorshipEmail } from '@/lib/email/sendSponsorshipEmail';
 import { HiveAccountKeys } from '@/lib/hive/keyGeneration';
 import { resolveSessionUserId } from '@/lib/userbase/session';
+import { HIVE_NODES } from "@/lib/hive/nodes";
 
 const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
 const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -210,11 +211,7 @@ export async function POST(
 
       if (userData) {
         const { Client, PrivateKey } = await import('@hiveio/dhive');
-        const hiveClient = new Client([
-          'https://api.hive.blog',
-          'https://api.deathwing.me',
-          'https://hive-api.arcange.eu',
-        ]);
+        const hiveClient = new Client(HIVE_NODES);
 
         // Build profile metadata
         const profileMetadata = {

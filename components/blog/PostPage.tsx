@@ -1,13 +1,17 @@
 // app/page.tsx
 "use client";
 
-import { Box, Flex, Spinner } from "@chakra-ui/react";
+import { checkDiscussionRoot } from "@/lib/hive/discussionAccess";
+import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
+import PostLayout from "./PostLayout";
+import { Box, Spinner } from "@chakra-ui/react";
 import SnapList from "../homepage/SnapList";
 import { useEffect, useState, useMemo, useCallback } from "react";
 import { Discussion } from "@hiveio/dhive"; // Ensure this import is consistent
 import Conversation from "../homepage/Conversation";
 import SnapReplyModal from "../homepage/SnapReplyModal";
 import { getPost } from "@/lib/hive/client-functions";
+import PrivatePostReader from "./PrivatePostReader";
 import PostDetails from "@/components/blog/PostDetails";
 import { useComments } from "@/hooks/useComments";
 import InitFrameSDK from "@/hooks/init-frame-sdk";
@@ -17,15 +21,58 @@ import ContentErrorWatcher from "@/components/shared/ContentErrorWatcher";
 interface PostPageProps {
   author: string;
   permlink: string;
+  /** The post the server already fetched, so its text is in the HTML. */
+  initialPost?: Discussion;
 }
 
-export default function PostPage({ author, permlink }: PostPageProps) {
+export default function PostPage({ author, permlink, initialPost }: PostPageProps) {
   // Add InitFrameSDK at the top so it runs on mount
   InitFrameSDK();
 
-  const [isLoading, setIsLoading] = useState(false);
-  const [post, setPost] = useState<Discussion | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  return <LoadedPost key={JSON.stringify([author, permlink])} author={author} permlink={permlink} initialPost={initialPost} />;
+}
+
+function LoadedPost({ author, permlink, initialPost }: PostPageProps) {
+  // The server copy can be a day old (ISR); the fetch below refreshes votes and payout.
+  const [post, setPost] = useState<Discussion | null>(initialPost ?? null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    getPost(author, permlink).then(value => checkDiscussionRoot(value, getPost)).then(value => { if (active) setPost(value); })
+      .catch(() => { if (active) setError("Failed to load post"); });
+    return () => { active = false; };
+  }, [author, permlink]);
+
+  if (error && !post) return <Box role="alert">{error}</Box>;
+  if (!post || !author || !permlink) {
+    return (
+      <Box
+        display="flex"
+        justifyContent="center"
+        alignItems="center"
+        height="100vh"
+      >
+        <Spinner size="xl" color="primary" />
+      </Box>
+    );
+  }
+
+  if (hasPrivateContent(post)) return <PrivatePostReader post={post} />;
+
+  // Detect if this is a bounty post
+  if (post.body?.includes("Trick/Challenge:")) {
+    return (
+      <ContentErrorWatcher>
+        <BountyDetail post={post} />
+      </ContentErrorWatcher>
+    );
+  }
+
+  return <PublicPost post={post} />;
+}
+
+function PublicPost({ post }: { post: Discussion }) {
+  const { author, permlink } = post;
   const [conversation, setConversation] = useState<Discussion | undefined>();
   const [reply, setReply] = useState<Discussion>();
   const [isOpen, setIsOpen] = useState(false);
@@ -41,22 +88,6 @@ export default function PostPage({ author, permlink }: PostPageProps) {
     [data]
   );
 
-  useEffect(() => {
-    async function loadPost() {
-      setIsLoading(true);
-      try {
-        const post = await getPost(author, permlink);
-        setPost(post);
-      } catch (err) {
-        setError("Failed to load post");
-      } finally {
-        setIsLoading(false);
-      }
-    }
-
-    loadPost();
-  }, [author, permlink]);
-
   const onOpen = useCallback(() => setIsOpen(true), []);
   const onClose = useCallback(() => setIsOpen(false), []);
 
@@ -67,62 +98,10 @@ export default function PostPage({ author, permlink }: PostPageProps) {
     []
   );
 
-  // Memoize bounty detection
-  const isBounty = useMemo(() => {
-    return post?.body && post.body.includes("Trick/Challenge:");
-  }, [post?.body]);
-
-  if (isLoading || !post || !author || !permlink) {
-    return (
-      <Box
-        display="flex"
-        justifyContent="center"
-        alignItems="center"
-        height="100vh"
-      >
-        <Spinner size="xl" color="primary" />
-      </Box>
-    );
-  }
-
-  // Detect if this is a bounty post
-  if (isBounty) {
-    return (
-      <ContentErrorWatcher>
-        <BountyDetail post={post} />
-      </ContentErrorWatcher>
-    );
-  }
-
   return (
     <ContentErrorWatcher>
-      <Box className="post-page" bg="background" color="text" minH="100vh">
-        <Flex
-          direction={{ base: "column", md: "row" }}
-          h={{ base: "auto", md: "100vh" }}
-          gap={4}
-        >
-          <Box
-            flex={1}
-            h={{ base: "auto", md: "100vh" }}
-            overflowY="auto"
-            sx={{
-              "&::-webkit-scrollbar": { display: "none" },
-              scrollbarWidth: "none",
-            }}
-          >
-            <PostDetails post={post} onOpenConversation={onOpen} />
-          </Box>
-          <Box
-            width={{ base: "100%", md: "35%" }}
-            h={{ base: "auto", md: "100vh" }}
-            overflowY="auto"
-            sx={{
-              "&::-webkit-scrollbar": { display: "none" },
-              scrollbarWidth: "none",
-            }}
-          >
-            {!conversation ? (
+      <PostLayout article={<PostDetails post={post} onOpenConversation={onOpen} />} comments={
+            !conversation ? (
               <>
                 <SnapList
                   author={author}
@@ -144,9 +123,8 @@ export default function PostPage({ author, permlink }: PostPageProps) {
                 onOpen={onOpen}
                 setReply={setReply}
               />
-            )}
-          </Box>
-        </Flex>
+            )
+      } />
         {isOpen && (
           <SnapReplyModal
             isOpen={isOpen}
@@ -155,7 +133,6 @@ export default function PostPage({ author, permlink }: PostPageProps) {
             onNewReply={handleNewComment}
           />
         )}
-      </Box>
     </ContentErrorWatcher>
   );
 }
