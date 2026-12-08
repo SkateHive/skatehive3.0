@@ -3,6 +3,7 @@ import LeaderboardClient from "./leaderboardClient";
 import { SkaterData } from "@/types/leaderboard";
 import { APP_CONFIG } from "@/config/app.config";
 import { safeJsonLdStringify } from "@/lib/utils/safeJsonLd";
+import { summarizeLeaderboard } from "./sortOptions";
 
 interface LeaderboardDataResult {
   data: SkaterData[];
@@ -148,6 +149,8 @@ export const revalidate = 300; // ISR: render once, refresh every 5 min (static-
 
 export default async function LeaderboardPage() {
   const { data: skatersData } = await processLeaderboardData(60); // 1 minute cache for page data
+  // Ship only the rows some sort can show (~270 of 1,860) plus the counts.
+  const { rows, stats } = summarizeLeaderboard(skatersData);
 
   // Build ItemList JSON-LD for top skaters
   const top10 = [...skatersData].sort((a, b) => b.points - a.points).slice(0, 10);
@@ -172,7 +175,7 @@ export default async function LeaderboardPage() {
           dangerouslySetInnerHTML={{ __html: safeJsonLdStringify(itemListJsonLd) }}
         />
       )}
-      <LeaderboardClient skatersData={skatersData} />
+      <LeaderboardClient skatersData={rows} stats={stats} />
     </>
   );
 }

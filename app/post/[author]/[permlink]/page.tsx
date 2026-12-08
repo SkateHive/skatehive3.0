@@ -1,3 +1,5 @@
+import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
+import { LOCKED_IMAGE } from "@/lib/hive/privatePost";
 import PostPage from "@/components/blog/PostPage";
 import { getPostContent } from "@/lib/hive/server-content";
 import { cleanUsername } from "@/lib/utils/cleanUsername";
@@ -323,6 +325,16 @@ export async function generateMetadata({
       };
     }
     const cleanedAuthor = cleanUsername(post.author);
+    if (hasPrivateContent(post)) {
+      const url = `${DOMAIN_URL}/post/${cleanedAuthor}/${permlink}`;
+      return {
+        title: post.title,
+        description: post.body,
+        alternates: { canonical: url },
+        openGraph: { title: post.title, description: post.body, url, images: [LOCKED_IMAGE] },
+        twitter: { card: "summary_large_image", title: post.title, description: post.body, images: [LOCKED_IMAGE] },
+      };
+    }
     let title = post.title || "Skatehive Snap";
 
     // SEO enhancement: enrich titles for trick/gif posts
@@ -495,6 +507,7 @@ export default async function PostPageRoute({
   let ssrTitle = "";
   let ssrDescription = "";
   let ssrAuthor = "";
+  let initialPost: Awaited<ReturnType<typeof loadPost>> = null;
   try {
     const post = await loadPost(decodedAuthor, decodedPermlink);
     if (!post) {
@@ -502,6 +515,8 @@ export default async function PostPageRoute({
       // error state. The catch below swallows this (rethrowing only redirects).
       throw new Error("post-not-found");
     }
+    // Private posts are decrypted on the client, so they still load there.
+    if (!hasPrivateContent(post)) initialPost = post;
     const cleanedBody = cleanTextForDescription(post.body || "");
     const parsedMetadata = parseJsonMetadata(post.json_metadata);
     let bannerImage = FALLBACK_IMAGE;
@@ -703,7 +718,11 @@ export default async function PostPageRoute({
           <p>{ssrDescription}</p>
         </div>
       )}
-      <PostPage author={cleanedAuthor} permlink={decodedPermlink} />
+      <PostPage
+        author={cleanedAuthor}
+        permlink={decodedPermlink}
+        initialPost={initialPost ?? undefined}
+      />
     </>
   );
 }

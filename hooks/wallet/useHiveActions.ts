@@ -1,4 +1,5 @@
 import { useAioha } from "@aioha/react-ui";
+import { useQueryClient } from "@tanstack/react-query";
 import { KeyTypes } from "@aioha/aioha";
 import { getProfile } from "@/lib/hive/client-functions";
 import { TransactionResult } from "@/components/wallet/modals/types";
@@ -9,6 +10,7 @@ import { TransactionResult } from "@/components/wallet/modals/types";
  */
 export function useHiveActions() {
     const { user, aioha } = useAioha();
+    const queryClient = useQueryClient();
 
     /**
      * Send HIVE to another account
@@ -63,6 +65,8 @@ export function useHiveActions() {
                     errorCode: result.code || 4001,
                 };
             }
+            // Hive Power changed; drop the cached useHivePower values.
+            queryClient.invalidateQueries({ queryKey: ["hive-power"] });
 
             return {
                 success: true,
@@ -128,6 +132,8 @@ export function useHiveActions() {
                     errorCode: result.code || 4001,
                 };
             }
+            // Both accounts' Hive Power changed; drop every cached useHivePower value.
+            queryClient.invalidateQueries({ queryKey: ["hive-power"] });
 
             return {
                 success: true,

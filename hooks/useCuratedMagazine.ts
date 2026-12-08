@@ -1,5 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
+import { callHiveApi } from "@/lib/hive/client-proxy";
+import { hasPrivateContent, publicPostPreview } from "@/lib/hive/privatePostPreview";
 import { Discussion } from "@hiveio/dhive";
 
 // Client hooks for the curated magazine served by the ops portal.
@@ -30,21 +32,25 @@ export type MagazineIssueSummary = {
   active: boolean;
 };
 
-/** Map the portal feed → the Discussion shape the flipbook renders. */
-function mapPortalPosts(raw: unknown): Discussion[] {
+/** The portal snapshots article bodies at curation time. Check their current chain
+ * revision before rendering a snapshot, since an author may have locked it since. */
+async function mapPortalPosts(raw: unknown): Promise<Discussion[]> {
   const posts = Array.isArray(raw) ? (raw as PortalPost[]) : [];
-  return posts.map(
-    (p) =>
-      ({
-        author: p.author,
-        permlink: p.permlink,
+  const resolved = await Promise.all(posts.map(async (p) => {
+    try {
+      const current: Discussion = await callHiveApi("condenser_api.get_content", [p.author, p.permlink]);
+      if (current?.author !== p.author || current.permlink !== p.permlink) return null;
+      if (hasPrivateContent(current)) return publicPostPreview(current);
+      return {
+        ...current,
         title: p.title,
         body: p.body,
-        created: p.created,
         pending_payout_value: `${(p.payout ?? 0).toFixed(3)} HBD`,
         json_metadata: JSON.stringify({ image: p.thumbnail ? [p.thumbnail] : [] }),
-      }) as unknown as Discussion,
-  );
+      } as Discussion;
+    } catch { return null; }
+  }));
+  return resolved.filter((post): post is Discussion => post !== null);
 }
 
 export function useCuratedMagazine(enabled: boolean = true): { curated: Discussion[] | null; coverUrl: string | null; loaded: boolean } {
@@ -60,9 +66,9 @@ export function useCuratedMagazine(enabled: boolean = true): { curated: Discussi
     let live = true;
     fetch(`${MAGAZINE_API}/api/magazine/current?project=skatehive`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
+      .then(async (data) => {
+        const mapped = await mapPortalPosts(data?.posts);
         if (!live) return;
-        const mapped = mapPortalPosts(data?.posts);
         if (mapped.length > 0) {
           setCurated(mapped);
           setCoverUrl(data?.issue?.coverUrl ?? null);
@@ -111,7 +117,7 @@ export async function fetchMagazineIssue(number: number): Promise<{ posts: Discu
     const r = await fetch(`${MAGAZINE_API}/api/magazine/issue?project=skatehive&number=${number}`);
     if (!r.ok) return { posts: [], coverUrl: null };
     const data = await r.json();
-    return { posts: mapPortalPosts(data?.posts), coverUrl: data?.issue?.coverUrl ?? null };
+    return { posts: await mapPortalPosts(data?.posts), coverUrl: data?.issue?.coverUrl ?? null };
   } catch {
     return { posts: [], coverUrl: null };
   }

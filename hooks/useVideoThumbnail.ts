@@ -148,46 +148,6 @@ async function fetchThumbnail(hash: string): Promise<string | null> {
   }
 }
 
-// Utility function to preload thumbnails for a list of videos
-export function preloadThumbnails(videoUrls: string[]): Promise<void> {
-  return Promise.all(
-    videoUrls.slice(0, 10).map(async (url) => { // Limit to first 10 for performance
-      try {
-        const hash = extractIPFSHash(url);
-        if (!hash) return;
-        
-        // Check if we already have this in cache (success or failure)
-        const cached = thumbnailCache.get(hash);
-        if (cached && (Date.now() - cached.timestamp) < CACHE_TTL) {
-          return; // Skip if recently cached
-        }
-        
-        const thumbnail = await fetchThumbnail(hash);
-        
-        // Cache the result
-        thumbnailCache.set(hash, {
-          url: thumbnail,
-          timestamp: Date.now(),
-          loading: false,
-          failed: !thumbnail,
-        });
-      } catch (error) {
-        console.warn("Failed to preload thumbnail for:", url);
-        // Cache the failure
-        const hash = extractIPFSHash(url);
-        if (hash) {
-          thumbnailCache.set(hash, {
-            url: null,
-            timestamp: Date.now(),
-            loading: false,
-            failed: true,
-          });
-        }
-      }
-    })
-  ).then(() => void 0);
-}
-
 // Clear cache function for memory management
 export function clearThumbnailCache(): void {
   thumbnailCache.clear();

@@ -1,6 +1,31 @@
-import { useEffect, useState, useMemo, useRef, useCallback } from "react";
+import { useCallback, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
 import HiveClient from "@/lib/hive/hiveclient";
 import { ExtendedAccount } from "@hiveio/dhive";
+
+async function fetchAccountAndHP(
+  username: string
+): Promise<{ account: ExtendedAccount; hivePower: number }> {
+  const accounts = await HiveClient.database.getAccounts([username]);
+  if (!accounts || !accounts[0]) {
+    throw new Error("Account not found");
+  }
+  const acc = accounts[0];
+
+  const globalProps = await HiveClient.call(
+    "condenser_api",
+    "get_dynamic_global_properties",
+    []
+  );
+  const totalVestingFund = parseFloat(String(globalProps.total_vesting_fund_hive).split(" ")[0]);
+  const totalVestingShares = parseFloat(String(globalProps.total_vesting_shares).split(" ")[0]);
+  // Calculate user's HP
+  const vestingShares = parseFloat(String(acc.vesting_shares).split(" ")[0]);
+  const receivedVestingShares = parseFloat(String(acc.received_vesting_shares).split(" ")[0]);
+  const delegatedVestingShares = parseFloat(String(acc.delegated_vesting_shares).split(" ")[0]);
+  const userVests = vestingShares + receivedVestingShares - delegatedVestingShares;
+  return { account: acc, hivePower: (totalVestingFund * userVests) / totalVestingShares };
+}
 
 /**
  * useHivePower - React hook to fetch a user's Hive Power (HP) and estimate vote value
@@ -8,85 +33,24 @@ import { ExtendedAccount } from "@hiveio/dhive";
  * @returns { hivePower, isLoading, error, estimateVoteValue }
  */
 export default function useHivePower(username: string) {
-  const [hivePower, setHivePower] = useState<number | null>(null);
-  const [account, setAccount] = useState<ExtendedAccount | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const normalizedUsername = useMemo(
     () => (username?.trim().toLowerCase() ?? ""),
     [username]
   );
-  const lastUsernameRef = useRef<string | null>(null);
-  const pendingFetchRef = useRef<Promise<void> | null>(null);
-
-  useEffect(() => {
-    async function fetchAccountAndHP() {
-      if (!normalizedUsername) return;
-      
-      setIsLoading(true);
-      setError(null);
-      try {
-        const accounts = await HiveClient.database.getAccounts([
-          normalizedUsername,
-        ]);
-        
-        if (!accounts || !accounts[0]) {
-          throw new Error("Account not found");
-        }
-        
-        const acc = accounts[0];
-        setAccount(acc);
-        
-        // Fetch global properties
-        const globalProps = await HiveClient.call(
-          "condenser_api",
-          "get_dynamic_global_properties",
-          []
-        );
-        const totalVestingFund = parseFloat(String(globalProps.total_vesting_fund_hive).split(" ")[0]);
-        const totalVestingShares = parseFloat(String(globalProps.total_vesting_shares).split(" ")[0]);
-        // Calculate user's HP
-        const vestingShares = parseFloat(String(acc.vesting_shares).split(" ")[0]);
-        const receivedVestingShares = parseFloat(String(acc.received_vesting_shares).split(" ")[0]);
-        const delegatedVestingShares = parseFloat(String(acc.delegated_vesting_shares).split(" ")[0]);
-        const userVests = vestingShares + receivedVestingShares - delegatedVestingShares;
-        const hp = (totalVestingFund * userVests) / totalVestingShares;
-        if (lastUsernameRef.current === normalizedUsername) {
-          setHivePower(hp);
-        }
-      } catch (e: any) {
-        console.error("❌ useHivePower: Error fetching account/HP:", e);
-        setError(e.message || "Error fetching Hive Power");
-        if (lastUsernameRef.current === normalizedUsername) {
-          setHivePower(null);
-        }
-      } finally {
-        setIsLoading(false);
-      }
-    }
-    if (!normalizedUsername) {
-      setAccount(null);
-      setHivePower(null);
-      lastUsernameRef.current = null;
-      return;
-    }
-
-    if (
-      lastUsernameRef.current === normalizedUsername &&
-      !pendingFetchRef.current
-    ) {
-      return;
-    }
-
-    lastUsernameRef.current = normalizedUsername;
-    const fetchPromise = fetchAccountAndHP();
-    pendingFetchRef.current = fetchPromise;
-    fetchPromise.finally(() => {
-      if (pendingFetchRef.current === fetchPromise) {
-        pendingFetchRef.current = null;
-      }
-    });
-  }, [username]);
+  // Every Snap, PostCard and composer on a page calls this hook for the same
+  // user; one query per username lets them share a single pair of RPC calls.
+  const query = useQuery({
+    queryKey: ["hive-power", normalizedUsername],
+    queryFn: () => fetchAccountAndHP(normalizedUsername),
+    enabled: !!normalizedUsername,
+    retry: false, // as before: HiveClient already fails over between nodes
+  });
+  const account = query.data?.account ?? null;
+  const hivePower = query.data?.hivePower ?? null;
+  const isLoading = query.isLoading;
+  const error = query.error
+    ? (query.error as Error).message || "Error fetching Hive Power"
+    : null;
 
   /**
    * Estimate the value of a vote for this user at a given voting power percentage (0-100)

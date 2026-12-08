@@ -9,6 +9,7 @@ import { VideoPart } from "@/types/VideoPart";
 import { HIVE_CONFIG } from '@/config/app.config';
 import fetchAccount from "@/lib/hive/fetchAccount";
 import { mergeHiveProfileMetadata } from "@/lib/hive/profile-metadata";
+import { parseUnreadNotifications } from "@/lib/notifications/unread";
 
 
 interface HiveKeychainResponse {
@@ -406,32 +407,7 @@ export async function getPost(user: string, postId: string) {
   return postContent as Discussion;
 }
 
-export function getPayoutValue(post: any): string {
-  const createdDate = new Date(post.created);
-  const now = new Date();
-
-  // Calculate the time difference in days
-  const timeDifferenceInMs = now.getTime() - createdDate.getTime();
-  const timeDifferenceInDays = timeDifferenceInMs / (1000 * 60 * 60 * 24);
-
-  // Helper to parse payout strings like "1.234 HBD"
-  function parsePayout(val: string | undefined): number {
-    if (!val) return 0;
-    return parseFloat(val.replace(" HBD", "").replace(",", ""));
-  }
-
-  if (timeDifferenceInDays >= 7) {
-    // Post is older than 7 days, sum total and curator payouts
-    const total = parsePayout(post.total_payout_value);
-    const curator = parsePayout(post.curator_payout_value);
-    return (total + curator).toFixed(3);
-  } else if (timeDifferenceInDays < 7) {
-    // Post is less than 7 days old, return the pending payout value
-    return parsePayout(post.pending_payout_value).toFixed(3);
-  } else {
-    return "0.000";
-  }
-}
+export { getPayoutValue } from "./payout";
 
 export async function findLastNotificationsReset(username: string, start = -1, loopCount = 0): Promise<string> {
   if (loopCount >= 5) {
@@ -477,6 +453,27 @@ export async function fetchNewNotifications(username: string) {
   }
 }
 
+/**
+ * Unread count and last-read date in one bridge call. When the bridge fails,
+ * the date comes from the account-history scan and the count is 0, since
+ * account_notifications is a bridge call too and would fail the same way.
+ */
+export async function getUnreadNotifications(
+  username: string
+): Promise<{ lastRead: string; unread: number }> {
+  try {
+    const parsed = parseUnreadNotifications(
+      await HiveClient.call('bridge', 'unread_notifications', { account: username })
+    );
+    if (parsed) return parsed;
+  } catch {
+    // fall through to the history scan
+  }
+  return { lastRead: await getLastReadNotificationDate(username), unread: 0 };
+}
+
+// shortcut: reads only the last 1000 ops, so an older last-read falls back to 1970;
+// only used when bridge.unread_notifications fails.
 export async function getLastReadNotificationDate(username: string): Promise<string> {
   try {
     const params = {
@@ -528,36 +525,6 @@ export async function getProfile(username: string) {
     }
   }
   return null;
-}
-
-export async function getAccountWithPower(username: string) {
-  try {
-    // Get account data with power information
-    const accountData = await HiveClient.database.call('get_accounts', [[username]]);
-    if (accountData && accountData[0]) {
-      const account = accountData[0];
-      
-      // Calculate voting power percentage
-      const votingPower = account.voting_power || 0;
-      const vpPercent = Math.round((votingPower / 10000) * 100);
-      
-      // For resource credits, we'll need to calculate based on current usage
-      // This is a simplified calculation
-      const rcPercent = 100; // We'll need to implement proper RC calculation
-      
-      return {
-        success: true,
-        data: {
-          vp_percent: `${vpPercent}%`,
-          rc_percent: `${rcPercent}%`
-        }
-      };
-    }
-    return null;
-  } catch (error) {
-    console.error('Error fetching account with power:', error);
-    return null;
-  }
 }
 
 export async function getCommunityInfo(username: string) {

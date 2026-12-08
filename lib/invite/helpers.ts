@@ -1,11 +1,8 @@
 import * as dhive from '@hiveio/dhive';
 import { validateHiveUsernameFormat, checkHiveAccountExists } from '@/lib/utils/hiveAccountUtils';
+import { HIVE_NODES } from "@/lib/hive/nodes";
 
-export const client = new dhive.Client([
-    "https://api.deathwing.me",
-    "https://hive-api.arcange.eu",
-    "https://api.hive.blog",
-]);
+export const client = new dhive.Client(HIVE_NODES);
 
 
 /**

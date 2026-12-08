@@ -1,10 +1,12 @@
+import { getOgPost } from "@/lib/hive/ogPost";
+import { parseJsonMetadata } from "@/lib/hive/metadata-utils";
 import { ImageResponse } from "next/og";
 import { NextRequest } from "next/server";
 
 export const runtime = "edge";
 
 const OG_CACHE_HEADER =
-  "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800";
+  "public, max-age=0, s-maxage=300, must-revalidate";
 // Extensions next/og (Satori) cannot embed as an <img>. We blocklist these
 // rather than allowlisting image extensions, because Skatehive stores
 // thumbnails as extensionless IPFS CIDs (e.g. /ipfs/bafkrei...). An allowlist
@@ -46,6 +48,7 @@ interface PostData {
   created: string;
   bannerImage: string | null;
   found: boolean;
+  cacheable: boolean;
 }
 
 function getRenderableImageUrl(value: unknown): string | null {
@@ -98,35 +101,11 @@ async function getPostData(author: string, permlink: string): Promise<PostData> 
   try {
     const cleanAuthor = author.replace(/^@/, "");
 
-    const res = await fetch("https://api.hive.blog", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      next: { revalidate: 86400 },
-      body: JSON.stringify({
-        jsonrpc: "2.0",
-        method: "condenser_api.get_content",
-        params: [cleanAuthor, permlink],
-        id: 1,
-      }),
-    });
-
-    if (!res.ok) throw new Error("Failed to fetch post");
-
-    const data = await res.json();
-    if (data.error) throw new Error(data.error.message || "API error");
-    const post = data.result;
-
-    if (!post || !post.author) throw new Error("Post not found");
+    const { post, cacheable } = await getOgPost(cleanAuthor, permlink);
 
     // Extract banner image from json_metadata
-    let bannerImage: string | null = null;
-    try {
-      let meta = post.json_metadata;
-      if (typeof meta === "string") meta = JSON.parse(meta);
-      bannerImage =
-        getRenderableImageUrl(meta?.image?.[0]) ??
-        getRenderableImageUrl(meta?.thumbnail?.[0]);
-    } catch {}
+    const meta = parseJsonMetadata(post.json_metadata);
+    let bannerImage = getRenderableImageUrl(meta?.image?.[0]) ?? getRenderableImageUrl(meta?.thumbnail?.[0]);
 
     // Also try to find image in body if metadata has none
     if (!bannerImage && post.body) {
@@ -158,6 +137,7 @@ async function getPostData(author: string, permlink: string): Promise<PostData> 
       // Convert WebP→JPEG at the gateway so Satori can embed it (see helper).
       bannerImage: toSatoriRenderableUrl(bannerImage),
       found: true,
+      cacheable,
     };
   } catch {
     return {
@@ -167,6 +147,7 @@ async function getPostData(author: string, permlink: string): Promise<PostData> 
       created: "",
       bannerImage: null,
       found: false,
+      cacheable: false,
     };
   }
 }
@@ -458,7 +439,7 @@ export async function GET(
         width: W,
         height: H,
         headers: {
-          "Cache-Control": OG_CACHE_HEADER,
+          "Cache-Control": postData.cacheable ? OG_CACHE_HEADER : "no-store",
         },
       },
     );
@@ -492,7 +473,7 @@ export async function GET(
         // accepts the embed image when post rendering throws.
         height: request.nextUrl.searchParams.get("format") === "frame" ? 800 : 630,
         headers: {
-          "Cache-Control": OG_CACHE_HEADER,
+          "Cache-Control": "no-store",
         },
       },
     );

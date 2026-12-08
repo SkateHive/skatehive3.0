@@ -1,11 +1,18 @@
 "use client";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Discussion } from '@hiveio/dhive';
+import { inScope } from "@/public/private-magposts/scope.mjs";
+import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
 import HiveClient from '@/lib/hive/hiveclient';
 import { validateHiveUsernameFormat } from '@/lib/utils/hiveAccountUtils';
 import { filterAutoComments } from '@/lib/utils/postUtils';
+import {
+    SNAP_PAGE_SIZE,
+    fetchUserSnapsPage,
+    isSnap,
+    parseUserSnapsPage,
+} from '@/lib/profile/userSnapsFeed';
 
-const SNAP_PAGE_SIZE = 20;
 
 const log = (...args: any[]) => {
     // Toggle here if you want to silence logs
@@ -40,6 +47,7 @@ export default function useUserSnaps(username: string) {
     // Extract media URLs from snap body content
     const extractMediaFromSnap = (snap: Discussion) => {
         try {
+            if (hasPrivateContent(snap)) return { images: [], videos: [], hasMedia: false };
             const body = snap.body || '';
             const allImages: string[] = [];
             const allVideos: string[] = [];
@@ -99,7 +107,7 @@ export default function useUserSnaps(username: string) {
         }
     };
 
-    const hasMedia = (snap: Discussion) => extractMediaFromSnap(snap).hasMedia;
+    const belongsInGrid = (snap: Discussion) => hasPrivateContent(snap) || extractMediaFromSnap(snap).hasMedia;
 
     const fetchUserSnapsFromHive = async (username: string, requestId: number): Promise<{ snaps: Discussion[]; exhausted: boolean; stale?: boolean }> => {
         try {
@@ -114,7 +122,7 @@ export default function useUserSnaps(username: string) {
 
             while (keepFetching && guard < 10 && accumulated.length < SNAP_PAGE_SIZE) {
                 const posts = await HiveClient.call('bridge', 'get_account_posts', {
-                    sort: 'posts',
+                    sort: 'comments',
                     account: username,
                     start_author: currentCursor.startPermlink ? username : undefined,
                     start_permlink: currentCursor.startPermlink || undefined,
@@ -141,7 +149,8 @@ export default function useUserSnaps(username: string) {
                         : JSON.stringify(post.json_metadata || {})
                 }));
 
-                const mediaSnaps = discussions.filter((snap) => hasMedia(snap) && !fetchedPermlinksRef.current.has(snap.permlink));
+                // A sealed private snap keeps only the container tag, not the community one.
+                const mediaSnaps = discussions.filter((snap) => snap.author === username && (isSnap(snap) || hasPrivateContent(snap)) && inScope(snap, "snaps") && belongsInGrid(snap) && !fetchedPermlinksRef.current.has(snap.permlink));
                 accumulated = [...accumulated, ...mediaSnaps];
                 mediaSnaps.forEach((snap) => fetchedPermlinksRef.current.add(snap.permlink));
 
@@ -173,125 +182,25 @@ export default function useUserSnaps(username: string) {
     };
 
     const fetchUserSnapsFromAPI = async (username: string, requestId: number): Promise<{ snaps: Discussion[]; exhausted: boolean; stale?: boolean }> => {
-        const page = apiPageRef.current;
-        let apiUrl = `https://api.skatehive.app/api/v2/feed/${encodeURIComponent(username)}?limit=${SNAP_PAGE_SIZE}&page=${page}`;
-
-        const response = await fetch(apiUrl);
-        if (requestId !== requestIdRef.current) {
-            return { snaps: [], exhausted: false, stale: true };
-        }
-        if (!response.ok) {
-            throw new Error(`API request failed: ${response.status}`);
-        }
-
-        const data = await response.json();
-        if (requestId !== requestIdRef.current) {
-            return { snaps: [], exhausted: false, stale: true };
-        }
-        // debug('User feed API response:', data);
-
-        // Handle different possible response structures
-        let userSnaps = [];
-        if (data.data && Array.isArray(data.data)) {
-            userSnaps = data.data;
-        } else if (Array.isArray(data)) {
-            userSnaps = data;
-        } else if (data.posts && Array.isArray(data.posts)) {
-            userSnaps = data.posts;
-        } else if (data.result && Array.isArray(data.result)) {
-            userSnaps = data.result;
-        } else {
-            return { snaps: [], exhausted: true };
-        }
-
-        // debug(`Found ${userSnaps.length} total snaps for user ${username}`);
-
-        if (userSnaps.length === 0) {
-            setHasMore(false);
-            return { snaps: [], exhausted: true };
-        }
-
-        // Filter out already fetched snaps
-        const newSnaps = userSnaps.filter((snap: any) => {
-            return snap && snap.permlink && !fetchedPermlinksRef.current.has(snap.permlink);
-        });
-
-        // debug(`${newSnaps.length} new snaps after deduplication`);
-
-        if (newSnaps.length > 0) {
-            // debug('New user snaps:', newSnaps.map((snap: any) => ({
-            //     author: snap.author,
-            //     permlink: snap.permlink,
-            //     created: snap.created,
-            //     bodyPreview: (snap.body || '').substring(0, 200),
-            //     hasBody: !!(snap.body),
-            //     hasIframe: /<iframe[^>]*>/gi.test(snap.body || ''),
-            //     hasMarkdown: /!\[.*?\]\([^\)]+\)/gi.test(snap.body || ''),
-            //     hasIpfs: /ipfs\.skatehive\.app/gi.test(snap.body || ''),
-            //     hasImagesHive: /images\.hive\.blog/gi.test(snap.body || '')
-            // })));
-
-            // Convert to Discussion format
-        const discussions: Discussion[] = newSnaps.map((snap: any) => ({
-            ...snap,
-            json_metadata: (() => {
-                if (snap.post_json_metadata) {
-                    return JSON.stringify(snap.post_json_metadata);
-                } else if (typeof snap.json_metadata === 'string') {
-                    return snap.json_metadata;
-                } else if (typeof snap.json_metadata === 'object') {
-                    return JSON.stringify(snap.json_metadata || {});
-                } else {
-                    return JSON.stringify({});
-                }
-            })()
-        }));
-
-        const mediaSnaps = discussions.filter((snap) => hasMedia(snap) && !fetchedPermlinksRef.current.has(snap.permlink));
-
-            // debug(`Filtered to ${mediaSnaps.length} snaps with media`);
-
-            // if (mediaSnaps.length > 0) {
-            //     debug('Media snaps with extracted media:', mediaSnaps.map(snap => ({
-            //         author: snap.author,
-            //         permlink: snap.permlink,
-            //         bodyPreview: snap.body.substring(0, 200),
-            //         media: extractMediaFromSnap(snap)
-            //     })));
-            // } else if (newSnaps.length > 0) {
-            //     debug('Snaps filtered out (no media detected):', newSnaps.map((snap: any) => ({
-            //         author: snap.author,
-            //         permlink: snap.permlink,
-            //         bodyPreview: (snap.body || '').substring(0, 200),
-            //         bodyFull: snap.body,
-            //         hasIpfsSkate: /ipfs\.skatehive\.app/gi.test(snap.body || ''),
-            //         hasImagesHive: /images\.hive\.blog/gi.test(snap.body || ''),
-            //         hasMarkdown: /!\[.*?\]\([^\)]+\)/gi.test(snap.body || ''),
-            //         hasIframe: /<iframe[^>]*>/gi.test(snap.body || '')
-            //     })));
-            // }
-
+        // A page can hold only text snaps; keep paging (bounded) instead of
+        // returning empty, which used to trigger the Hive fallback.
+        for (let guard = 0; guard < 5; guard++) {
+            const page = apiPageRef.current;
+            const data = await fetchUserSnapsPage(username, page);
             if (requestId !== requestIdRef.current) {
                 return { snaps: [], exhausted: false, stale: true };
             }
+            const parsed = parseUserSnapsPage(data);
+            if (!parsed) return { snaps: [], exhausted: true };
 
-            // Mark as fetched
-            mediaSnaps.forEach(snap => {
-                fetchedPermlinksRef.current.add(snap.permlink);
-            });
-
-            if (userSnaps.length < SNAP_PAGE_SIZE) {
-                setHasMore(false);
-            }
-
+            const mediaSnaps = parsed.items.filter((snap) => belongsInGrid(snap) && !fetchedPermlinksRef.current.has(snap.permlink));
+            mediaSnaps.forEach((snap) => fetchedPermlinksRef.current.add(snap.permlink));
             apiPageRef.current = page + 1;
 
-            return { snaps: mediaSnaps, exhausted: userSnaps.length < SNAP_PAGE_SIZE };
-        } else {
-            // No new snaps, we've probably reached the end
-            setHasMore(false);
-            return { snaps: [], exhausted: true };
+            if (!parsed.hasNext) return { snaps: mediaSnaps, exhausted: true };
+            if (mediaSnaps.length > 0) return { snaps: mediaSnaps, exhausted: false };
         }
+        return { snaps: [], exhausted: false };
     };
 
     const fetchUserSnaps = useCallback(async (requestId: number): Promise<Discussion[]> => {
@@ -323,17 +232,6 @@ export default function useUserSnaps(username: string) {
                 userSnaps = apiResult.snaps;
                 exhausted = apiResult.exhausted;
 
-                // If API returns no results, try Hive blockchain as fallback
-                if (userSnaps.length === 0) {
-                    try {
-                        const hiveResult = await fetchUserSnapsFromHive(username, requestId);
-                        if (hiveResult.stale || requestId !== requestIdRef.current) return [];
-                        userSnaps = hiveResult.snaps;
-                        exhausted = hiveResult.exhausted;
-                    } catch (hiveError) {
-                        // Still return empty array from API rather than failing completely
-                    }
-                }
             } catch (apiError) {
                 // Fallback to Hive blockchain if API method fails
                 try {

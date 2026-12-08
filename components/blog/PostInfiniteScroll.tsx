@@ -144,6 +144,7 @@ export default function PostsInfiniteScroll({
       scrollThreshold={scrollThreshold}
       loader={skeletonGrid}
       scrollableTarget={scrollableTargetId}
+      style={{ overflow: "visible" }}
     >
       {allPosts && (
         <PostGrid

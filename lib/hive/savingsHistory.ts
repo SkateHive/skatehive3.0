@@ -1,7 +1,6 @@
 import type { SavingsEvent } from "@/lib/wallet/yieldSeries";
+import { HIVE_NODES } from "@/lib/hive/nodes";
 
-// Browser-reachable (CORS) nodes, tried in order.
-const HIVE_NODES = ["https://api.hive.blog", "https://api.deathwing.me", "https://api.openhive.network"];
 const HBD_NAI = "@@000000013";
 const PAGE = 1000;
 /** Hard stop so a pathological account can't loop forever. */
@@ -26,7 +25,8 @@ async function hiveRpc(body: string): Promise<any> {
   let lastError: unknown;
   for (const node of HIVE_NODES) {
     try {
-      const res = await fetch(node, { method: "POST", headers: { "content-type": "application/json" }, body });
+      // A dead node must fail fast and fall through, not hang the wallet tab.
+      const res = await fetch(node, { method: "POST", headers: { "content-type": "application/json" }, body, signal: AbortSignal.timeout(8_000) });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       if (json?.error) throw new Error(json.error.message ?? "rpc error");

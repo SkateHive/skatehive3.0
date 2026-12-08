@@ -1,5 +1,5 @@
 "use client";
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 import {
   Button,
   HStack,
@@ -15,11 +15,26 @@ import { keyframes } from "@emotion/react";
 import SkateModal from "@/components/shared/SkateModal";
 import { useAioha } from "@aioha/react-ui";
 import { Providers, KeyTypes } from "@aioha/aioha";
-import { FaHive } from "react-icons/fa";
+import { FaEthereum, FaHive } from "react-icons/fa";
 import { SiHiveBlockchain } from "react-icons/si";
-import { TbKey, TbDeviceUsb, TbShieldCheck } from "react-icons/tb";
+import { TbKey, TbDeviceUsb, TbShieldCheck, TbSkateboard, TbWallet } from "react-icons/tb";
+import { useAccount, useConnect, useConnectors, type Connector } from "wagmi";
+import { useInjectedWallets } from "@/hooks/useInjectedWallets";
+import { useTranslations } from "@/lib/i18n/hooks";
 import { isMobileBrowser } from "@/lib/hive/hiveAuthRequests";
-import { useTranslations } from "@/contexts/LocaleContext";
+import {
+  isKeepKeyHiveUnsupportedError,
+  isKeepKeyIdentity,
+  isSkateWalletIdentity,
+  requestKeepKeyHiveAccount,
+} from "@/lib/wallet/injectedWallets";
+
+const SKATE_WALLET_INSTALL_URL =
+  "https://chromewebstore.google.com/detail/skate-wallet/cjliamjehanfbhakipngddcpnpaijnbi";
+/** What the Keychain provider is called in the modal, after the extension behind it. */
+type KeychainLabel = "Keychain" | "Skate Wallet" | "KeepKey";
+
+const KEEPKEY_GET_STARTED_URL = "https://www.keepkey.com";
 
 // Type for provider values (workaround for enum type usage)
 type HiveProvider = (typeof Providers)[keyof typeof Providers];
@@ -46,6 +61,7 @@ function ProviderOption({
   onClick,
   isLoading,
   isPopular,
+  badge,
 }: {
   name: string;
   icon: any;
@@ -53,7 +69,9 @@ function ProviderOption({
   onClick: () => void;
   isLoading?: boolean;
   isPopular?: boolean;
+  badge?: string;
 }) {
+  const badgeText = badge ?? (isPopular ? "popular" : undefined);
   return (
     <HStack
       as="button"
@@ -87,7 +105,7 @@ function ProviderOption({
           <Text fontFamily="mono" fontSize="sm" color="text" textTransform="lowercase">
             {name}
           </Text>
-          {isPopular && (
+          {badgeText && (
             <Text 
               fontFamily="mono" 
               fontSize="2xs" 
@@ -97,7 +115,7 @@ function ProviderOption({
               py={0.5}
               borderRadius="sm"
             >
-              popular
+              {badgeText}
             </Text>
           )}
         </HStack>
@@ -137,6 +155,31 @@ export default function HiveLoginModal({
   const [username, setUsername] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [loadingProvider, setLoadingProvider] = useState<HiveProvider | null>(null);
+  // Which wallet the user picked for the Keychain provider (Skate Wallet shares its API).
+  const [keychainLabel, setKeychainLabel] = useState<KeychainLabel>("Keychain");
+  const [evmConnecting, setEvmConnecting] = useState<string | null>(null);
+  const submitLoginRef = useRef<
+    (name?: string, provider?: HiveProvider, label?: KeychainLabel) => Promise<void>
+  >(async () => {});
+
+  const tw = useTranslations("walletConnect");
+  const { skateWalletDetected, keepKeyHiveDetected } = useInjectedWallets(isOpen);
+  // The Skate Wallet replaces KeepKey's shim when both are installed, so it wins.
+  const keepKeyHiveEntry = keepKeyHiveDetected && !skateWalletDetected;
+
+  // Bumped on every open/close so an EVM connect that resolves after the
+  // modal was closed (and maybe reopened) can't close or reset the new opening.
+  const openingRef = useRef(0);
+  useEffect(() => {
+    openingRef.current += 1;
+  }, [isOpen]);
+  const connectors = useConnectors();
+  const { connectAsync } = useConnect();
+  const { connector: activeConnector, isConnected: isEvmConnected } = useAccount();
+
+  // wagmi turns every EIP-6963 announcement into a connector (id = rdns).
+  const skateWalletConnector = connectors.find((c) => isSkateWalletIdentity(c));
+  const keepKeyConnector = connectors.find((c) => isKeepKeyIdentity(c));
 
   // Check which providers are available
   const availableProviders = {
@@ -155,6 +198,7 @@ export default function HiveLoginModal({
     setUsername("");
     setIsLoading(false);
     setLoadingProvider(null);
+    setEvmConnecting(null);
     onClose();
   }, [onClose]);
 
@@ -164,18 +208,39 @@ export default function HiveLoginModal({
     setUsername("");
   }, []);
 
-  const handleProviderSelect = useCallback(async (provider: HiveProvider) => {
+  const handleProviderSelect = useCallback(async (
+    provider: HiveProvider,
+    label: KeychainLabel = "Keychain"
+  ) => {
     // All providers need username input first
+    setKeychainLabel(label);
     setSelectedProvider(provider);
     setStep('username');
+    if (label !== "KeepKey") return;
+    // The KeepKey Client can share its account name once the user approves
+    // this site; then there is nothing to type. Older builds lack the method.
+    const keepKeyAccount = await requestKeepKeyHiveAccount(window);
+    if (keepKeyAccount) {
+      setUsername(keepKeyAccount);
+      void submitLoginRef.current(keepKeyAccount, provider, label);
+    }
   }, []);
 
-  const handleUsernameSubmit = useCallback(async () => {
-    if (!username.trim() || !selectedProvider) return;
+  // Takes the account and provider directly when called right after a state
+  // change (KeepKey hands over its account name), else reads them from state.
+  const submitLogin = useCallback(async (
+    nameArg?: string,
+    providerArg?: HiveProvider,
+    labelArg?: KeychainLabel,
+  ) => {
+    const provider = providerArg ?? selectedProvider;
+    const label = labelArg ?? keychainLabel;
+    const name = nameArg ?? username;
+    if (!name.trim() || !provider) return;
     
     setIsLoading(true);
     
-    const uname = username.trim().toLowerCase();
+    const uname = name.trim().toLowerCase();
     try {
       // aioha rejects login() with 4901 "Already logged in" when this account
       // is already in its session store. That happens after connecting an EVM
@@ -201,7 +266,7 @@ export default function HiveLoginModal({
         aioha.removeOtherLogin(uname);
       }
 
-      const result = await aioha.login(selectedProvider, uname, {
+      const result = await aioha.login(provider, uname, {
         msg: "Login to Skatehive",
         keyType: KeyTypes.Posting,
       });
@@ -214,6 +279,18 @@ export default function HiveLoginModal({
         });
         onSuccess?.(uname);
         handleClose();
+      } else if (
+        provider === Providers.Keychain &&
+        label !== "KeepKey" &&
+        isKeepKeyHiveUnsupportedError(result.error)
+      ) {
+        toast({
+          status: "warning",
+          title: tw("keepKeyHiveTitle"),
+          description: tw("keepKeyHiveBody"),
+          duration: 9000,
+          isClosable: true,
+        });
       } else if (result.errorCode !== 4001) {
         // 4001 = the user cancelled or rejected the request themselves; that
         // is not a failure worth an error toast.
@@ -225,20 +302,61 @@ export default function HiveLoginModal({
         });
       }
     } catch (error: any) {
+      // The warning is about the Skate Wallet refusing KeepKey-held accounts. The
+      // KeepKey Client's own errors (no Hive account yet, wrong account) also name
+      // "KeepKey", so show those as they are.
+      const keepKeyUnsupported =
+        provider === Providers.Keychain &&
+        label !== "KeepKey" &&
+        isKeepKeyHiveUnsupportedError(error);
       toast({
-        status: "error",
-        title: "connection error",
-        description: error?.message || "Unknown error",
-        duration: 5000,
+        status: keepKeyUnsupported ? "warning" : "error",
+        title: keepKeyUnsupported ? tw("keepKeyHiveTitle") : "connection error",
+        description: keepKeyUnsupported
+          ? tw("keepKeyHiveBody")
+          : error?.message || "Unknown error",
+        duration: keepKeyUnsupported ? 9000 : 5000,
+        isClosable: keepKeyUnsupported,
       });
     } finally {
       setIsLoading(false);
     }
-  }, [aioha, selectedProvider, username, toast, onSuccess, handleClose]);
+  }, [aioha, selectedProvider, keychainLabel, username, toast, onSuccess, handleClose, tw]);
+
+  const handleUsernameSubmit = useCallback(() => submitLogin(), [submitLogin]);
+  submitLoginRef.current = submitLogin;
+
+  const handleEvmConnect = useCallback(async (connector: Connector | undefined, label: string) => {
+    if (!connector) return;
+    const opening = openingRef.current;
+    const isCurrentOpening = () => openingRef.current === opening;
+    setEvmConnecting(connector.id);
+    try {
+      await connectAsync({ connector });
+      toast({
+        status: "success",
+        title: tw("connectedToast").replace("{name}", label),
+        duration: 3000,
+      });
+      if (isCurrentOpening()) handleClose();
+    } catch (error: any) {
+      toast({
+        status: "error",
+        title: tw("connectFailed").replace("{name}", label),
+        description: error?.shortMessage || error?.message || "Unknown error",
+        duration: 5000,
+      });
+    } finally {
+      if (isCurrentOpening()) setEvmConnecting(null);
+    }
+  }, [connectAsync, toast, handleClose, tw]);
+
+  const isEvmConnectedWith = (connector?: Connector) =>
+    !!connector && isEvmConnected && activeConnector?.id === connector.id;
 
   const getProviderName = (provider: HiveProvider) => {
     switch (provider) {
-      case Providers.Keychain: return "Keychain";
+      case Providers.Keychain: return keychainLabel;
       case Providers.HiveAuth: return keychainAppViaHiveAuth ? tHiveAuth("keychainApp") : "HiveAuth";
       case Providers.Ledger: return "Ledger";
       case Providers.PeakVault: return "PeakVault";
@@ -280,8 +398,32 @@ export default function HiveLoginModal({
 
             {/* Provider Options */}
             <VStack spacing={2} align="stretch">
+              {/* Skate Wallet - drives the same window.hive_keychain API through
+                  Aioha's Keychain provider, so it replaces the generic entry. */}
+              {availableProviders.keychain && skateWalletDetected && (
+                <ProviderOption
+                  name="Skate Wallet"
+                  icon={TbSkateboard}
+                  description={tw("skateWalletHiveDesc")}
+                  onClick={() => handleProviderSelect(Providers.Keychain, "Skate Wallet")}
+                  isLoading={loadingProvider === Providers.Keychain}
+                  badge={tw("recommended")}
+                />
+              )}
+
+              {/* KeepKey Client - its window.hive_keychain shim signs on the device. */}
+              {availableProviders.keychain && keepKeyHiveEntry && (
+                <ProviderOption
+                  name="KeepKey"
+                  icon={TbWallet}
+                  description={tw("keepKeyHiveDesc")}
+                  onClick={() => handleProviderSelect(Providers.Keychain, "KeepKey")}
+                  isLoading={loadingProvider === Providers.Keychain}
+                />
+              )}
+
               {/* Keychain - Most Popular */}
-              {availableProviders.keychain && (
+              {availableProviders.keychain && !skateWalletDetected && !keepKeyHiveEntry && (
                 <ProviderOption
                   name="Keychain"
                   icon={TbKey}
@@ -325,6 +467,73 @@ export default function HiveLoginModal({
                   isLoading={loadingProvider === Providers.PeakVault}
                 />
               )}
+
+              {/* Skate Wallet not installed: discreet install hint */}
+              {!skateWalletDetected && (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  fontFamily="mono"
+                  color="gray.500"
+                  leftIcon={<Icon as={TbSkateboard} />}
+                  onClick={() => window.open(SKATE_WALLET_INSTALL_URL, "_blank", "noopener,noreferrer")}
+                  _hover={{ color: "primary", bg: "whiteAlpha.50" }}
+                  justifyContent="center"
+                  textTransform="lowercase"
+                  fontSize="2xs"
+                >
+                  {tw("getSkateWallet")}
+                </Button>
+              )}
+            </VStack>
+
+            {/* EVM wallets */}
+            <VStack spacing={2} align="stretch">
+              <HStack spacing={2} justify="center" pt={1}>
+                <Icon as={FaEthereum} boxSize={4} color="blue.300" />
+                <Text fontFamily="mono" fontSize="sm" color="primary">
+                  evm
+                </Text>
+              </HStack>
+
+              {skateWalletConnector && (
+                <ProviderOption
+                  name="Skate Wallet"
+                  icon={TbSkateboard}
+                  description={
+                    isEvmConnectedWith(skateWalletConnector)
+                      ? tw("connected")
+                      : tw("skateWalletEvmDesc")
+                  }
+                  onClick={() =>
+                    isEvmConnectedWith(skateWalletConnector)
+                      ? handleClose()
+                      : handleEvmConnect(skateWalletConnector, "Skate Wallet")
+                  }
+                  isLoading={evmConnecting === skateWalletConnector.id}
+                />
+              )}
+
+              <ProviderOption
+                name="KeepKey"
+                icon={TbWallet}
+                description={
+                  keepKeyConnector
+                    ? isEvmConnectedWith(keepKeyConnector)
+                      ? tw("connected")
+                      : tw("keepKeyDesc")
+                    : tw("keepKeyMissingDesc")
+                }
+                onClick={() =>
+                  keepKeyConnector
+                    ? isEvmConnectedWith(keepKeyConnector)
+                      ? handleClose()
+                      : handleEvmConnect(keepKeyConnector, "KeepKey")
+                    : window.open(KEEPKEY_GET_STARTED_URL, "_blank", "noopener,noreferrer")
+                }
+                isLoading={!!keepKeyConnector && evmConnecting === keepKeyConnector.id}
+                badge={keepKeyConnector ? undefined : tw("notDetected")}
+              />
             </VStack>
 
             {/* Help link */}

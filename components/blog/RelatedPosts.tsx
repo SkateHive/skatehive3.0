@@ -1,5 +1,6 @@
 "use client";
 
+import PrivateCover from "@/components/shared/PrivateCover";
 import React, { useEffect, useState } from "react";
 import {
   Box,
@@ -15,6 +16,7 @@ import {
 } from "@chakra-ui/react";
 import { Discussion } from "@hiveio/dhive";
 import HiveClient from "@/lib/hive/hiveclient";
+import { hasPrivateContent, publicPostPreview } from "@/lib/hive/privatePostPreview";
 import { extractImageUrls } from "@/lib/utils/extractImageUrls";
 import NextLink from "next/link";
 import { trackInternalLinkClick } from "@/lib/analytics/events";
@@ -164,7 +166,8 @@ export default function RelatedPosts({
         Related Posts
       </Heading>
       <SimpleGrid columns={{ base: 1, sm: 2, md: 4 }} spacing={4}>
-        {posts.map((post, index) => {
+        {posts.map((source, index) => {
+          const post = publicPostPreview(source);
           const images = extractImageUrls(post.body);
           const thumbnail = images[0] || "/ogimage.png";
           const cleanAuthor = post.author.startsWith("@")
@@ -198,7 +201,7 @@ export default function RelatedPosts({
                   bg="gray.900"
                   overflow="hidden"
                 >
-                  <Image
+                  {hasPrivateContent(source) ? <PrivateCover post={source} alt={post.title} style={{position:"absolute",inset:0}} /> : <Image
                     src={thumbnail}
                     alt={post.title || "Related post"}
                     position="absolute"
@@ -209,7 +212,7 @@ export default function RelatedPosts({
                     objectFit="cover"
                     transition="transform 0.3s"
                     _groupHover={{ transform: "scale(1.05)" }}
-                  />
+                  />}
                 </Box>
                 <Box p={3}>
                   <Text

@@ -49,6 +49,7 @@ import { useErrorToast } from "@/hooks/useErrorToast";
 import { EnhancedMarkdownRenderer } from "../markdown/EnhancedMarkdownRenderer";
 import useSoftPostOverlay from "@/hooks/useSoftPostOverlay";
 import { extractSafeUser } from "@/lib/userbase/safeUserMetadata";
+import { votedBy } from "@/lib/hive/discussionTree";
 
 interface ConversationProps {
   discussion: Discussion;
@@ -106,7 +107,10 @@ const Conversation = ({
   const [optimisticReplies, setOptimisticReplies] = useState<Discussion[]>([]);
   const [commentText, setCommentText] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [likedComments, setLikedComments] = useState<Set<string>>(new Set());
+  // Taps this session, keyed by author/permlink; otherwise the chain votes decide.
+  const [likedOverrides, setLikedOverrides] = useState<Map<string, boolean>>(
+    new Map()
+  );
   const [expandedReplies, setExpandedReplies] = useState<Set<string>>(
     new Set()
   );
@@ -336,8 +340,15 @@ const Conversation = ({
     [commentText.length]
   );
 
+  const isCommentLiked = useCallback(
+    (comment: Discussion) =>
+      likedOverrides.get(`${comment.author}/${comment.permlink}`) ??
+      votedBy(comment, effectiveUser),
+    [likedOverrides, effectiveUser]
+  );
+
   const handleLikeComment = useCallback(
-    async (commentPermlink: string) => {
+    async (comment: Discussion) => {
       if (!canVote) {
         showError({
           title: "Please log in",
@@ -347,41 +358,21 @@ const Conversation = ({
         return;
       }
 
-      const isCurrentlyLiked = likedComments.has(commentPermlink);
-
-      // Find the comment to get its author
-      const comment = allComments.find((c) => c.permlink === commentPermlink);
-      if (!comment) return;
+      const key = `${comment.author}/${comment.permlink}`;
+      const isCurrentlyLiked = isCommentLiked(comment);
+      const setLiked = (liked: boolean) =>
+        setLikedOverrides((prev) => new Map(prev).set(key, liked));
 
       // Optimistic update
-      setLikedComments((prev) => {
-        const newSet = new Set(prev);
-        if (isCurrentlyLiked) {
-          newSet.delete(commentPermlink);
-        } else {
-          newSet.add(commentPermlink);
-        }
-        return newSet;
-      });
+      setLiked(!isCurrentlyLiked);
 
       try {
         // Use aioha to vote (positive weight for like, 0 for unlike)
         const weight = isCurrentlyLiked ? 0 : 10000; // 100% upvote or remove vote
 
-        const result = await vote(comment.author, commentPermlink, weight);
+        const result = await vote(comment.author, comment.permlink, weight);
 
         if (!result?.success) {
-          // Revert optimistic update on error
-          setLikedComments((prev) => {
-            const newSet = new Set(prev);
-            if (isCurrentlyLiked) {
-              newSet.add(commentPermlink);
-            } else {
-              newSet.delete(commentPermlink);
-            }
-            return newSet;
-          });
-
           throw new Error("Failed to vote");
         }
 
@@ -395,15 +386,7 @@ const Conversation = ({
         console.error("Vote error:", error);
 
         // Revert optimistic update on error
-        setLikedComments((prev) => {
-          const newSet = new Set(prev);
-          if (isCurrentlyLiked) {
-            newSet.add(commentPermlink);
-          } else {
-            newSet.delete(commentPermlink);
-          }
-          return newSet;
-        });
+        setLiked(isCurrentlyLiked);
 
         showError({
           title: "Failed to like comment",
@@ -416,7 +399,7 @@ const Conversation = ({
         });
       }
     },
-    [likedComments, allComments, vote, toast, canVote]
+    [isCommentLiked, vote, toast, canVote, showError]
   );
 
   const handleReplyToComment = useCallback(
@@ -434,61 +417,18 @@ const Conversation = ({
     [commentText.length]
   );
 
-  const fetchRepliesForComment = useCallback(
-    async (commentPermlink: string) => {
-      // Find the comment to get its author
-      const comment = allComments.find((c) => c.permlink === commentPermlink);
-      if (!comment) return;
-
-      try {
-        // Import fetchFilteredReplies dynamically to avoid circular dependencies
-        const { fetchFilteredReplies } = await import("@/lib/utils/snapUtils");
-        const replies = await fetchFilteredReplies(
-          comment.author,
-          comment.permlink
-        );
-
-        // Store the replies in the comment object for rendering
-        comment.replies = replies as any;
-        // Force re-render by updating state
-        setExpandedReplies((prev) => new Set(prev));
-      } catch (error) {
-        console.error("Error fetching replies:", error);
-        showError({
-          title: "Failed to load replies",
-          description: "Please try again",
-          isTechnical: true,
-          errorContext: {
-            prefillTitle: "Failed to load replies",
-            errorStack: error instanceof Error ? error.stack : undefined,
-          },
-        });
+  // The whole thread arrives with useComments, so this only shows or hides.
+  const handleToggleReplies = useCallback((commentPermlink: string) => {
+    setExpandedReplies((prev) => {
+      const newSet = new Set(prev);
+      if (newSet.has(commentPermlink)) {
+        newSet.delete(commentPermlink);
+      } else {
+        newSet.add(commentPermlink);
       }
-    },
-    [allComments, toast]
-  );
-
-  const handleToggleReplies = useCallback(
-    async (commentPermlink: string) => {
-      let wasAdded = false;
-
-      setExpandedReplies((prev) => {
-        const newSet = new Set(prev);
-        if (newSet.has(commentPermlink)) {
-          newSet.delete(commentPermlink);
-        } else {
-          newSet.add(commentPermlink);
-          wasAdded = true;
-        }
-        return newSet;
-      });
-
-      if (wasAdded) {
-        fetchRepliesForComment(commentPermlink).catch(console.error);
-      }
-    },
-    [fetchRepliesForComment]
-  );
+      return newSet;
+    });
+  }, []);
 
   const onBackClick = useCallback(() => {
     setConversation(undefined);
@@ -519,158 +459,19 @@ const Conversation = ({
     );
   }
 
-  // Comment Item Component for recursive rendering
-  const CommentItem = ({
-    comment,
-    depth = 0,
-  }: {
-    comment: Discussion;
-    depth?: number;
-  }) => {
-    const hasReplies = comment.children && comment.children > 0;
-    const isExpanded = expandedReplies.has(comment.permlink);
-    const nestedReplies = (comment as any).replies || [];
-    const safeUser = useMemo(
-      () => extractSafeUser(comment.json_metadata),
-      [comment.json_metadata]
-    );
-    const softPost = useSoftPostOverlay(
-      comment.author,
-      comment.permlink,
-      safeUser
-    );
-    const displayAuthor =
-      softPost?.user.display_name ||
-      softPost?.user.handle ||
-      comment.author;
-    const displayAvatar =
-      softPost?.user.avatar_url ||
-      `https://images.hive.blog/u/${comment.author}/avatar/sm`;
-
-    return (
-      <Box>
-        <Box
-          py={4}
-          pl={depth * 4} // Indent based on depth
-          borderBottom="1px solid"
-          borderColor={"muted"}
-          borderLeft={depth > 0 ? "2px solid" : "none"}
-          borderLeftColor={depth > 0 ? "gray.600" : "transparent"}
-          _last={{ borderBottom: "none" }}
-        >
-          <HStack spacing={3} align="start">
-            <Avatar
-              size="sm"
-              name={displayAuthor}
-              src={displayAvatar}
-              loading="lazy"
-            />
-            <VStack align="start" spacing={2} flex={1}>
-              <HStack spacing={2} align="center" w="100%">
-                <Text fontWeight="bold" fontSize="sm" color={mobileTextColor}>
-                  {displayAuthor}
-                </Text>
-                <Text color="gray.400" fontSize="xs">
-                  {formatTimeAgo(comment.created)}
-                </Text>
-                {comment.author === discussion.author && (
-                  <Box
-                    color="primary"
-                    px={2}
-                    py={0.5}
-                    borderRadius="none"
-                    fontSize="xs"
-                  >
-                    author
-                  </Box>
-                )}
-                <Box ml="auto">
-                  <Tooltip label="Like comment" placement="top">
-                    <IconButton
-                      aria-label="Like comment"
-                      icon={
-                        <AiOutlineHeart
-                          size={16}
-                          color={
-                            likedComments.has(comment.permlink) ? "red" : "gray"
-                          }
-                        />
-                      }
-                      variant="ghost"
-                      size="xs"
-                      color={
-                        likedComments.has(comment.permlink)
-                          ? "red.400"
-                          : "gray.400"
-                      }
-                      _hover={{ bg: "gray.800", transform: "scale(1.1)" }}
-                      _active={{
-                        bg: "gray.700",
-                        transform: "scale(0.9)",
-                      }}
-                      minW="32px"
-                      h="32px"
-                      onClick={() => handleLikeComment(comment.permlink)}
-                    />
-                  </Tooltip>
-                </Box>
-              </HStack>
-              <EnhancedMarkdownRenderer content={comment.body} />
-              <HStack spacing={4}>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  color="gray.400"
-                  p={0}
-                  h="auto"
-                  fontWeight="normal"
-                  _hover={{ bg: "transparent", color: "white" }}
-                  onClick={() => handleReplyToComment(comment.author)}
-                >
-                  Reply
-                </Button>
-                {hasReplies && (
-                  <Button
-                    variant="ghost"
-                    size="xs"
-                    color="gray.400"
-                    p={0}
-                    h="auto"
-                    fontWeight="normal"
-                    _hover={{ bg: "transparent", color: "white" }}
-                    onClick={() => handleToggleReplies(comment.permlink)}
-                    leftIcon={<BiMessage size={12} />}
-                  >
-                    {isExpanded ? "Hide" : "View"} {comment.children}{" "}
-                    {comment.children === 1 ? "reply" : "replies"}
-                  </Button>
-                )}
-                <Text fontSize="xs" color="gray.500">
-                  {comment.active_votes?.length || 0} likes
-                </Text>
-              </HStack>
-            </VStack>
-          </HStack>
-        </Box>
-
-        {/* Nested Replies */}
-        {isExpanded && nestedReplies.length > 0 && (
-          <VStack spacing={0} align="stretch">
-            {nestedReplies.map((nestedReply: Discussion) => (
-              <CommentItem
-                key={nestedReply.permlink}
-                comment={nestedReply}
-                depth={depth + 1}
-              />
-            ))}
-          </VStack>
-        )}
-      </Box>
-    );
+  // Mobile Instagram-style component (mobile detection handled in parent)
+  const commentItemProps = {
+    threadAuthor: discussion.author,
+    expandedReplies,
+    isLiked: isCommentLiked,
+    onLike: handleLikeComment,
+    onReply: handleReplyToComment,
+    onToggleReplies: handleToggleReplies,
+    formatTimeAgo,
+    textColor: mobileTextColor,
   };
 
-  // Mobile Instagram-style component (mobile detection handled in parent)
-  const SmallScreenConversation = () => (
+  const conversationBody = (
     <Box
       bg={"background"}
       color={textColor}
@@ -796,7 +597,12 @@ const Conversation = ({
         ) : hasComments ? (
           <VStack spacing={0} align="stretch" w="100%" minH={0}>
             {allComments.map((comment: Discussion) => (
-              <CommentItem key={comment.permlink} comment={comment} depth={0} />
+              <CommentItem
+                key={comment.permlink}
+                {...commentItemProps}
+                comment={comment}
+                depth={0}
+              />
             ))}
           </VStack>
         ) : (
@@ -961,7 +767,7 @@ const Conversation = ({
           boxShadow="0 -4px 20px rgba(0, 0, 0, 0.3)"
           overflow="hidden"
         >
-          <SmallScreenConversation />
+          {conversationBody}
         </DrawerContent>
       </Drawer>
     );
@@ -990,10 +796,182 @@ const Conversation = ({
           _hover={{ bg: "gray.700" }}
           zIndex={11}
         />
-        <SmallScreenConversation />
+        {conversationBody}
       </ModalContent>
     </Modal>
   );
 };
 
 export default Conversation;
+
+interface CommentItemProps {
+  comment: Discussion;
+  depth?: number;
+  threadAuthor: string;
+  expandedReplies: Set<string>;
+  isLiked: (comment: Discussion) => boolean;
+  onLike: (comment: Discussion) => void;
+  onReply: (author: string) => void;
+  onToggleReplies: (permlink: string) => void;
+  formatTimeAgo: (date: string) => string;
+  textColor: string;
+}
+
+// Declared outside Conversation so typing in the input does not remount every comment.
+function CommentItem(props: CommentItemProps) {
+  const {
+    comment,
+    depth = 0,
+    threadAuthor,
+    expandedReplies,
+    isLiked,
+    onLike,
+    onReply,
+    onToggleReplies,
+    formatTimeAgo,
+    textColor: mobileTextColor,
+  } = props;
+  const liked = isLiked(comment);
+  const hasReplies = comment.children && comment.children > 0;
+  const isExpanded = expandedReplies.has(comment.permlink);
+  const nestedReplies = (comment as any).replies || [];
+  const safeUser = useMemo(
+    () => extractSafeUser(comment.json_metadata),
+    [comment.json_metadata]
+  );
+  const softPost = useSoftPostOverlay(
+    comment.author,
+    comment.permlink,
+    safeUser
+  );
+  const displayAuthor =
+    softPost?.user.display_name ||
+    softPost?.user.handle ||
+    comment.author;
+  const displayAvatar =
+    softPost?.user.avatar_url ||
+    `https://images.hive.blog/u/${comment.author}/avatar/sm`;
+
+  return (
+    <Box>
+      <Box
+        py={4}
+        pl={depth * 4} // Indent based on depth
+        borderBottom="1px solid"
+        borderColor={"muted"}
+        borderLeft={depth > 0 ? "2px solid" : "none"}
+        borderLeftColor={depth > 0 ? "gray.600" : "transparent"}
+        _last={{ borderBottom: "none" }}
+      >
+        <HStack spacing={3} align="start">
+          <Avatar
+            size="sm"
+            name={displayAuthor}
+            src={displayAvatar}
+            loading="lazy"
+          />
+          <VStack align="start" spacing={2} flex={1}>
+            <HStack spacing={2} align="center" w="100%">
+              <Text fontWeight="bold" fontSize="sm" color={mobileTextColor}>
+                {displayAuthor}
+              </Text>
+              <Text color="gray.400" fontSize="xs">
+                {formatTimeAgo(comment.created)}
+              </Text>
+              {comment.author === threadAuthor && (
+                <Box
+                  color="primary"
+                  px={2}
+                  py={0.5}
+                  borderRadius="none"
+                  fontSize="xs"
+                >
+                  author
+                </Box>
+              )}
+              <Box ml="auto">
+                <Tooltip label="Like comment" placement="top">
+                  <IconButton
+                    aria-label="Like comment"
+                    icon={
+                      <AiOutlineHeart
+                        size={16}
+                        color={
+                          liked ? "red" : "gray"
+                        }
+                      />
+                    }
+                    variant="ghost"
+                    size="xs"
+                    color={
+                      liked
+                        ? "red.400"
+                        : "gray.400"
+                    }
+                    _hover={{ bg: "gray.800", transform: "scale(1.1)" }}
+                    _active={{
+                      bg: "gray.700",
+                      transform: "scale(0.9)",
+                    }}
+                    minW="32px"
+                    h="32px"
+                    onClick={() => onLike(comment)}
+                  />
+                </Tooltip>
+              </Box>
+            </HStack>
+            <EnhancedMarkdownRenderer content={comment.body} />
+            <HStack spacing={4}>
+              <Button
+                variant="ghost"
+                size="xs"
+                color="gray.400"
+                p={0}
+                h="auto"
+                fontWeight="normal"
+                _hover={{ bg: "transparent", color: "white" }}
+                onClick={() => onReply(comment.author)}
+              >
+                Reply
+              </Button>
+              {hasReplies && (
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  color="gray.400"
+                  p={0}
+                  h="auto"
+                  fontWeight="normal"
+                  _hover={{ bg: "transparent", color: "white" }}
+                  onClick={() => onToggleReplies(comment.permlink)}
+                  leftIcon={<BiMessage size={12} />}
+                >
+                  {isExpanded ? "Hide" : "View"} {comment.children}{" "}
+                  {comment.children === 1 ? "reply" : "replies"}
+                </Button>
+              )}
+              <Text fontSize="xs" color="gray.500">
+                {comment.active_votes?.length || 0} likes
+              </Text>
+            </HStack>
+          </VStack>
+        </HStack>
+      </Box>
+
+      {/* Nested Replies */}
+      {isExpanded && nestedReplies.length > 0 && (
+        <VStack spacing={0} align="stretch">
+          {nestedReplies.map((nestedReply: Discussion) => (
+            <CommentItem
+              {...props}
+              key={nestedReply.permlink}
+              comment={nestedReply}
+              depth={depth + 1}
+            />
+          ))}
+        </VStack>
+      )}
+    </Box>
+  );
+}
+
