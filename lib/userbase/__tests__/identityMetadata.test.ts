@@ -11,6 +11,7 @@
  */
 
 import {
+  clientIdentityMetadata,
   redactIdentityMetadata,
   redactIdentityRows,
 } from "../identityMetadata";
@@ -181,6 +182,21 @@ describe("redactIdentityRows", () => {
     const rows = [{ metadata: { signer_uuid: "secret" } }];
     redactIdentityRows(rows);
     assertEqual(rows[0].metadata.signer_uuid, "secret");
+  });
+});
+
+describe("clientIdentityMetadata", () => {
+  it("keeps profile keys and drops verifications", () => {
+    assertDeepEqual(
+      clientIdentityMetadata({ verifications: ["0xabc"], pfp_url: "p", bio: "b" }),
+      { pfp_url: "p", bio: "b" }
+    );
+  });
+
+  it("turns anything that is not an object into {}", () => {
+    assertDeepEqual(clientIdentityMetadata(null), {});
+    assertDeepEqual(clientIdentityMetadata("x"), {});
+    assertDeepEqual(clientIdentityMetadata(["0xabc"]), {});
   });
 });
 

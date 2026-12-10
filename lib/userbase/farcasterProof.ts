@@ -18,22 +18,27 @@ export interface FarcasterProof {
   fid: string;
 }
 
-let pending: { challenge: string; nonce: string } | null = null;
+// Challenges handed out as SIWF nonces, by nonce, so several islands or a
+// retry don't overwrite each other. They expire in minutes; keep the last few.
+const pending = new Map<string, string>();
+const MAX_PENDING = 8;
 let waiter: { resolve: (p: FarcasterProof) => void; reject: (e: Error) => void } | null = null;
 
 /** useSignIn `nonce`: a fresh server challenge for every sign-in attempt. */
 export async function farcasterSignInNonce(): Promise<string> {
   const c = await requestLoginChallenge("farcaster");
-  pending = { challenge: c.challenge, nonce: c.nonce };
+  pending.set(c.nonce, c.challenge);
+  if (pending.size > MAX_PENDING) pending.delete(pending.keys().next().value!);
   return c.nonce;
 }
 
 /** The proof of a completed sign-in, or null when it is not for our challenge. */
 export function proofFromSignIn(data: any): FarcasterProof | null {
-  if (!pending || !data?.message || !data?.signature || !data?.fid) return null;
-  if (data.nonce && data.nonce !== pending.nonce) return null;
+  const challenge = data?.nonce ? pending.get(data.nonce) : undefined;
+  if (!challenge || !data?.message || !data?.signature || !data?.fid) return null;
+  pending.delete(data.nonce);
   return {
-    challenge: pending.challenge,
+    challenge,
     message: data.message,
     signature: data.signature,
     fid: String(data.fid),

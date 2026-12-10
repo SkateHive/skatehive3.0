@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
-import { redactIdentityRows } from "@/lib/userbase/identityMetadata";
+import { clientIdentityMetadata, redactIdentityRows } from "@/lib/userbase/identityMetadata";
+import { fetchFarcasterProfileByFid } from "@/lib/farcaster/neynar";
 import { checkIdentityProof, requestHost } from "@/lib/userbase/proofs";
 
 const supabaseUrl =
@@ -161,8 +162,7 @@ export async function POST(request: NextRequest) {
   const address = normalizeAddress(
     typeof body?.address === "string" ? body.address : null
   );
-  const metadata =
-    body?.metadata && typeof body.metadata === "object" ? body.metadata : {};
+  const metadata = clientIdentityMetadata(body?.metadata);
 
   if (type === "farcaster" && !externalId) {
     return NextResponse.json(
@@ -230,6 +230,13 @@ export async function POST(request: NextRequest) {
       ? body.is_primary
       : !existingType || existingType.length === 0;
 
+  // Verified wallets come from Neynar for the proven fid; if it is
+  // unavailable, the fid is linked without wallets.
+  const verifiedWallets = (
+    (await fetchFarcasterProfileByFid(externalId!))?.verifications ?? []
+  ).filter((v) => typeof v === "string" && v.startsWith("0x"));
+  if (verifiedWallets.length > 0) metadata.verifications = verifiedWallets;
+
   const { data: inserted, error: insertError } = await supabase!
     .from("userbase_identities")
     .insert({
@@ -267,13 +274,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Auto-link Farcaster-verified wallets (no signature needed - Farcaster already verified them)
-  const verifiedWallets: string[] = Array.isArray(metadata?.verifications)
-    ? metadata.verifications.filter(
-        (v: unknown) => typeof v === "string" && v.startsWith("0x")
-      )
-    : [];
-
+  // Auto-link the Farcaster-verified wallets (Farcaster already verified them)
   const autoLinkedWallets: string[] = [];
 
   for (const walletAddress of verifiedWallets) {

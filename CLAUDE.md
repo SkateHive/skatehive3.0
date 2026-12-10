@@ -110,7 +110,7 @@ When a user tries to post/vote/comment, the system checks in this order:
 ### Scenario 2: Crypto Native (Wallet Entry)
 ```
 1. Connects MetaMask to Skatehive
-2. Account auto-created from wallet address
+2. Taps Sign in and signs a challenge with the wallet → account created from the address
 3. Posts content → goes via @skateuser with overlay
 4. Realizes they have old Hive account from 2020
 5. Links Hive via Keychain in settings

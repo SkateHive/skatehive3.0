@@ -298,8 +298,12 @@ export default function HiveLoginModal({
       }
 
       // Without an app session yet, the login signs a server challenge so the
-      // same signature also opens the app account (no second popup).
-      const challenge = userbaseUser ? null : await requestLoginChallenge("hive", uname);
+      // same signature also opens the app account (no second popup). If the
+      // challenge can't be fetched, the Hive login still goes ahead and the
+      // app session is left to the Sign in prompt.
+      const challenge = userbaseUser
+        ? null
+        : await requestLoginChallenge("hive", uname).catch(() => null);
       const result = await aioha.login(provider, uname, {
         msg: challenge?.message ?? "Login to Skatehive",
         keyType: KeyTypes.Posting,
@@ -311,12 +315,13 @@ export default function HiveLoginModal({
           title: `connected: ${result.username}`,
           duration: 3000,
         });
-        await openAppSession(
-          uname,
-          challenge
-            ? { challenge: challenge.challenge, signature: result.result, publicKey: result.publicKey }
-            : undefined
-        );
+        if (challenge) {
+          await openAppSession(uname, {
+            challenge: challenge.challenge,
+            signature: result.result,
+            publicKey: result.publicKey,
+          });
+        }
         onSuccess?.(uname);
         handleClose();
       } else if (

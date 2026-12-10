@@ -4,6 +4,7 @@ import crypto from "crypto";
 import { isAddress } from "ethers";
 import { checkHiveAccountExists, validateHiveUsernameFormat } from "@/lib/utils/hiveAccountUtils";
 import { checkIdentityProof, requestHost } from "@/lib/userbase/proofs";
+import { clientIdentityMetadata } from "@/lib/userbase/identityMetadata";
 
 const supabaseUrl =
   process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -116,8 +117,7 @@ export async function POST(request: NextRequest) {
     typeof body?.display_name === "string" ? body.display_name : null;
   const avatarRaw =
     typeof body?.avatar_url === "string" ? body.avatar_url : null;
-  const metadata =
-    body?.metadata && typeof body.metadata === "object" ? body.metadata : {};
+  const metadata = clientIdentityMetadata(body?.metadata);
   // Native clients (React Native) can't read the httpOnly cookie, so they opt
   // in to also receive the refresh token in the JSON body and send it back as a
   // `Cookie: userbase_refresh=…` header on subsequent calls. Browsers omit this

@@ -64,4 +64,14 @@ export function redactIdentityRows<T extends { metadata?: unknown }>(
   }));
 }
 
+/**
+ * Identity metadata sent by the browser, minus `verifications`: verified
+ * wallets are only stored as Neynar reports them for the proven fid.
+ */
+export function clientIdentityMetadata(metadata: unknown): Record<string, unknown> {
+  if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return {};
+  const { verifications: _ignored, ...rest } = metadata as Record<string, unknown>;
+  return rest;
+}
+
 export { PRIVATE_IDENTITY_METADATA_KEYS };

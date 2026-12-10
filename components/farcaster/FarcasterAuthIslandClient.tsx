@@ -111,7 +111,8 @@ function FarcasterAuthInner({
       didFireSuccessRef.current = true;
       setIsFlowOpen(false);
       const d = data || completedDataRef.current;
-      if (d?.fid) {
+      const saveSession = () => {
+        if (!d?.fid) return;
         saveFarcasterSession({
           fid: d.fid,
           username: d.username,
@@ -121,10 +122,11 @@ function FarcasterAuthInner({
           custody: d.custody,
           verifications: d.verifications,
         });
-      }
+      };
       const proof = proofFromSignIn(d);
       // Linking or merging asked for this sign-in: it uses the proof itself.
       if (deliverFarcasterProof(proof)) {
+        saveSession();
         onSuccess?.(d || {});
         return;
       }
@@ -140,6 +142,8 @@ function FarcasterAuthInner({
             return;
           }
         }
+        // Kept only once the app account accepted the sign-in.
+        saveSession();
         onSuccess?.(d || {});
       })();
     }
