@@ -200,11 +200,17 @@ export default function NFTSection() {
     let cancelled = false;
     setDaoNFTs([]); // same as below: no other wallet's NFTs while this one loads
     fetch(`/api/dao/tokens/${address}`)
-      .then((r) => r.json())
-      .then((data) => { if (!cancelled && data.nfts) setDaoNFTs(data.nfts); })
-      .catch(console.error);
+      .then(async (r) => {
+        const data = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(data.error || "Failed to load Skatehive DAO NFTs");
+        if (!cancelled && data.nfts) setDaoNFTs(data.nfts);
+      })
+      .catch((err) => {
+        console.error(err);
+        if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load Skatehive DAO NFTs");
+      });
     return () => { cancelled = true; };
-  }, [address]);
+  }, [address, refreshCount]);
 
   // NFTs are left out of the main portfolio response (size and latency); the Art tab asks for them.
   useEffect(() => {

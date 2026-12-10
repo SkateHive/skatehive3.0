@@ -255,7 +255,8 @@ export default function SnapsGrid({ username, hasSoftSnaps }: SnapsGridProps) {
     return () => observer.disconnect();
   }, [hasMore, isLoading, loadMoreSnaps]);
 
-  if (snaps.length === 0 && !isLoading) {
+  // While hasMore, keep the sentinel so a text-only run of pages keeps loading.
+  if (snaps.length === 0 && !isLoading && !hasMore) {
     if (hasSoftSnaps) return null;
     return (
       <VStack spacing={4} py={8}>
