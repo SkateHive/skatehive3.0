@@ -197,11 +197,13 @@ export default function NFTSection() {
   // Fetch Skatehive DAO NFTs from Nouns Builder subgraph
   useEffect(() => {
     if (!address) return;
+    let cancelled = false;
     setDaoNFTs([]); // same as below: no other wallet's NFTs while this one loads
     fetch(`/api/dao/tokens/${address}`)
       .then((r) => r.json())
-      .then((data) => { if (data.nfts) setDaoNFTs(data.nfts); })
+      .then((data) => { if (!cancelled && data.nfts) setDaoNFTs(data.nfts); })
       .catch(console.error);
+    return () => { cancelled = true; };
   }, [address]);
 
   // NFTs are left out of the main portfolio response (size and latency); the Art tab asks for them.
