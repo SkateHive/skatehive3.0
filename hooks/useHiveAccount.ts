@@ -16,9 +16,8 @@ const CACHE_KEY = (u: string) => `hive_account_${u.toLowerCase()}`;
 const MAX_AGE_MS = 24 * 60 * 60 * 1000;
 
 export default function useHiveAccount(username: string) {
-  const [hiveAccount, setHiveAccount] = useState<HiveAccount | null>(() =>
-    username ? localCacheGet<HiveAccount>(CACHE_KEY(username), MAX_AGE_MS) : null
-  );
+  // Null on the first render like the server (no localStorage there), or hydration fails (React #418); the effect reads the cache.
+  const [hiveAccount, setHiveAccount] = useState<HiveAccount | null>(null);
   // Start loading when a lookup will run. A false initial value lets the
   // profile page decide "no Hive account" in the same commit the fetch
   // starts, which bounces /user/:name/snap/:permlink onto the posts grid.
@@ -34,7 +33,7 @@ export default function useHiveAccount(username: string) {
 
     // Load from localStorage immediately (stale data shown right away)
     const cached = localCacheGet<HiveAccount>(CACHE_KEY(username), MAX_AGE_MS);
-    if (cached) setHiveAccount(cached);
+    setHiveAccount(cached ?? null); // drop the previous name's account when the new one is not cached
 
     // Always fetch fresh in the background
     let cancelled = false;

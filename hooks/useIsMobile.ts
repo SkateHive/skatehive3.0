@@ -1,5 +1,8 @@
 "use client";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useLayoutEffect } from "react";
+
+// Layout effect on the client so a modal opened later never paints the desktop layout first; plain effect on the server avoids the SSR warning.
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 // Enhanced mobile detection function
 const detectMobileDevice = () => {
@@ -38,16 +41,10 @@ const detectMobileDevice = () => {
 };
 
 export default function useIsMobile() {
-    const [isMobile, setIsMobile] = useState(() => {
-        // Check if window is available (client-side) and get initial value
-        if (typeof window !== 'undefined') {
-            return detectMobileDevice();
-        }
-        // Fallback to false for SSR
-        return false;
-    });
+    // Start false so server and first client render match (React #418); the effect below detects.
+    const [isMobile, setIsMobile] = useState(false);
 
-    useEffect(() => {
+    useIsomorphicLayoutEffect(() => {
         let debounceTimer: NodeJS.Timeout;
 
         const handleResize = () => {
