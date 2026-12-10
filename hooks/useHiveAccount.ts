@@ -33,7 +33,7 @@ export default function useHiveAccount(username: string) {
 
     // Load from localStorage immediately (stale data shown right away)
     const cached = localCacheGet<HiveAccount>(CACHE_KEY(username), MAX_AGE_MS);
-    if (cached) setHiveAccount(cached);
+    setHiveAccount(cached ?? null); // drop the previous name's account when the new one is not cached
 
     // Always fetch fresh in the background
     let cancelled = false;
