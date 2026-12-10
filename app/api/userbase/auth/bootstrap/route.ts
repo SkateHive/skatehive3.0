@@ -3,6 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
 import { isAddress } from "ethers";
 import { checkHiveAccountExists, validateHiveUsernameFormat } from "@/lib/utils/hiveAccountUtils";
+import { checkIdentityProof, requestHost } from "@/lib/userbase/proofs";
+import { clientIdentityMetadata } from "@/lib/userbase/identityMetadata";
 
 const supabaseUrl =
   process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -115,8 +117,7 @@ export async function POST(request: NextRequest) {
     typeof body?.display_name === "string" ? body.display_name : null;
   const avatarRaw =
     typeof body?.avatar_url === "string" ? body.avatar_url : null;
-  const metadata =
-    body?.metadata && typeof body.metadata === "object" ? body.metadata : {};
+  const metadata = clientIdentityMetadata(body?.metadata);
   // Native clients (React Native) can't read the httpOnly cookie, so they opt
   // in to also receive the refresh token in the JSON body and send it back as a
   // `Cookie: userbase_refresh=…` header on subsequent calls. Browsers omit this
@@ -194,6 +195,17 @@ export async function POST(request: NextRequest) {
 
   const identifierField =
     type === "hive" ? "handle" : type === "evm" ? "address" : "external_id";
+
+  // The caller must prove they own the identity (signed challenge from
+  // /auth/challenge) before it opens or creates an account.
+  const proofError = await checkIdentityProof(body, {
+    type,
+    identifier,
+    domain: requestHost(request),
+  });
+  if (proofError) {
+    return NextResponse.json({ error: proofError }, { status: 401 });
+  }
 
   // Always look up existing identity for all types.
   // Without this check, EVM/Farcaster users get a brand-new account on every

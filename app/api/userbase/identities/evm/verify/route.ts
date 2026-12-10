@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
-import { isAddress, getAddress, verifyMessage } from "ethers";
+import { isAddress } from "ethers";
+import { verifyEvmProof } from "@/lib/userbase/proofs";
 
 const supabaseUrl =
   process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -190,16 +191,7 @@ export async function POST(request: NextRequest) {
 
   const message = challenge.message;
 
-  let recovered: string;
-  try {
-    recovered = verifyMessage(message, signature);
-  } catch (error) {
-    return NextResponse.json(
-      { error: "Invalid signature" },
-      { status: 400 }
-    );
-  }
-  if (getAddress(recovered) !== getAddress(address)) {
+  if (!(await verifyEvmProof({ address, message, signature }))) {
     return NextResponse.json(
       { error: "Signature does not match address" },
       { status: 400 }

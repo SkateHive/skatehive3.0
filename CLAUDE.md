@@ -110,7 +110,7 @@ When a user tries to post/vote/comment, the system checks in this order:
 ### Scenario 2: Crypto Native (Wallet Entry)
 ```
 1. Connects MetaMask to Skatehive
-2. Account auto-created from wallet address
+2. Taps Sign in and signs a challenge with the wallet → account created from the address
 3. Posts content → goes via @skateuser with overlay
 4. Realizes they have old Hive account from 2020
 5. Links Hive via Keychain in settings
@@ -277,7 +277,7 @@ JWT_SECRET=xxx
 4. **Soft posts are attribution, not queuing** - Broadcast is immediate
 5. **No cron jobs needed for soft-posts** - Those stay synchronous in API routes. The one exception is scheduled posts (Posting Authority), which inherently need a deferred broadcast.
 6. **Works on Vercel free tier** - No background workers required
-7. **Farcaster login = verification** - No additional challenge needed
+7. **Sign-in is signed** - A Hive, EVM or Farcaster identity opens, links or merges an account only with its owner's signature over a short-lived challenge from `/api/userbase/auth/challenge` (SIWF for Farcaster); see `lib/userbase/proofs.ts`
 8. **Merge preserves everything** - All identities and data combined
 
 ---

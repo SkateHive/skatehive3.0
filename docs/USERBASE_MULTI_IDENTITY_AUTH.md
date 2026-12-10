@@ -50,12 +50,14 @@ Skatehive's authentication system supports **multiple identity types** that can 
 **User Journey:**
 ```
 1. Click "Connect with Hive Keychain"
-2. Approve in Keychain popup
-3. Auto-creates app account from Hive profile
+2. Approve in Keychain popup (signs a server challenge with the posting key)
+3. The signed challenge opens the app account, created from the Hive profile on first sign-in
 4. Optional: Add email or link wallet later
 ```
 
 **What Happens:**
+- Gets a challenge from `POST /api/userbase/auth/challenge`; the login signature covers it
+- Bootstrap checks the signature against the account's posting key
 - Checks if Hive identity already exists in `userbase_identities`
 - If not, creates new `userbase_users` with:
   - `handle`: Hive username (if available) or `username-{suffix}`
@@ -65,7 +67,8 @@ Skatehive's authentication system supports **multiple identity types** that can 
 - Generates session via bootstrap flow
 
 **API Endpoints:**
-- `POST /api/userbase/auth/bootstrap` - Auto-create account from Hive
+- `POST /api/userbase/auth/challenge` - Challenge to sign
+- `POST /api/userbase/auth/bootstrap` - Open (or create) the account with the signed challenge
 
 ### Flow 3: EVM Wallet-First Login
 
@@ -73,13 +76,14 @@ Skatehive's authentication system supports **multiple identity types** that can 
 ```
 1. Click "Connect with Ethereum"
 2. Approve wallet connection
-3. Sign authentication message
-4. Auto-creates app account
+3. Tap Sign in on the Sign in to Skatehive prompt and sign the challenge
+4. The signed challenge opens the app account (created on first sign-in)
 5. Optional: Link Hive or add email later
 ```
 
 **What Happens:**
-- Creates `userbase_users` with:
+- Bootstrap checks the challenge signature (EOA, or ERC-1271/6492 on Base)
+- On first sign-in, creates `userbase_users` with:
   - `handle`: `wallet-{first6chars}` (e.g., "wallet-8bf594")
   - `display_name`: ENS name or "Wallet 0x{first6chars}"
   - `avatar_url`: ENS avatar or generated
@@ -93,8 +97,8 @@ Skatehive's authentication system supports **multiple identity types** that can 
 
 **User Journey:**
 ```
-1. Connect via Farcaster (WalletConnect + Neynar)
-2. Auto-creates app account
+1. Sign In With Farcaster (QR or deep link); the SIWF nonce is a server challenge
+2. The signed message opens the app account (created on first sign-in)
 3. Optional: Link Hive/wallet or add email
 ```
 

@@ -22,6 +22,13 @@ import { useAccount, useConnect, useConnectors, type Connector } from "wagmi";
 import { useInjectedWallets } from "@/hooks/useInjectedWallets";
 import { useTranslations } from "@/lib/i18n/hooks";
 import { isMobileBrowser } from "@/lib/hive/hiveAuthRequests";
+import { useUserbaseAuth } from "@/contexts/UserbaseAuthContext";
+import { requestLoginChallenge } from "@/lib/userbase/loginProof";
+import {
+  bootstrapHiveSession,
+  signHiveLoginProof,
+  type HiveLoginProof,
+} from "@/lib/userbase/bootstrapHiveSession";
 import {
   isKeepKeyHiveUnsupportedError,
   isKeepKeyIdentity,
@@ -147,6 +154,7 @@ export default function HiveLoginModal({
   onSuccess,
 }: HiveLoginModalProps) {
   const { aioha } = useAioha();
+  const { user: userbaseUser, refresh: refreshUserbase } = useUserbaseAuth();
   const toast = useToast();
   const tHiveAuth = useTranslations("hiveAuth");
   
@@ -202,6 +210,27 @@ export default function HiveLoginModal({
     onClose();
   }, [onClose]);
 
+  // Opens the app-account (userbase) session for a Hive account the user just
+  // proved they own, unless one is already open. Without a login signature to
+  // reuse, asks for one more signature of a fresh challenge.
+  const openAppSession = useCallback(
+    async (uname: string, proof?: HiveLoginProof) => {
+      if (userbaseUser) return;
+      try {
+        await bootstrapHiveSession(uname, proof ?? (await signHiveLoginProof(aioha, uname)));
+        await refreshUserbase();
+      } catch (e: any) {
+        toast({
+          status: "error",
+          title: "Sign-in failed",
+          description: e?.message || "Please try again.",
+          duration: 6000,
+        });
+      }
+    },
+    [userbaseUser, aioha, refreshUserbase, toast]
+  );
+
   const handleBack = useCallback(() => {
     setStep('providers');
     setSelectedProvider(null);
@@ -249,6 +278,7 @@ export default function HiveLoginModal({
       // Reuse the existing session instead of hard-failing.
       if (aioha.getCurrentUser() === uname) {
         toast({ status: "success", title: `connected: ${uname}`, duration: 3000 });
+        await openAppSession(uname);
         onSuccess?.(uname);
         handleClose();
         return;
@@ -259,6 +289,7 @@ export default function HiveLoginModal({
         // stale entry so the fresh login below isn't blocked by the 4901 guard.
         if (aioha.switchUser(uname)) {
           toast({ status: "success", title: `connected: ${uname}`, duration: 3000 });
+          await openAppSession(uname);
           onSuccess?.(uname);
           handleClose();
           return;
@@ -266,8 +297,15 @@ export default function HiveLoginModal({
         aioha.removeOtherLogin(uname);
       }
 
+      // Without an app session yet, the login signs a server challenge so the
+      // same signature also opens the app account (no second popup). If the
+      // challenge can't be fetched, the Hive login still goes ahead and the
+      // app session is left to the Sign in prompt.
+      const challenge = userbaseUser
+        ? null
+        : await requestLoginChallenge("hive", uname).catch(() => null);
       const result = await aioha.login(provider, uname, {
-        msg: "Login to Skatehive",
+        msg: challenge?.message ?? "Login to Skatehive",
         keyType: KeyTypes.Posting,
       });
 
@@ -277,6 +315,13 @@ export default function HiveLoginModal({
           title: `connected: ${result.username}`,
           duration: 3000,
         });
+        if (challenge) {
+          await openAppSession(uname, {
+            challenge: challenge.challenge,
+            signature: result.result,
+            publicKey: result.publicKey,
+          });
+        }
         onSuccess?.(uname);
         handleClose();
       } else if (
@@ -321,7 +366,7 @@ export default function HiveLoginModal({
     } finally {
       setIsLoading(false);
     }
-  }, [aioha, selectedProvider, keychainLabel, username, toast, onSuccess, handleClose, tw]);
+  }, [aioha, selectedProvider, keychainLabel, username, toast, onSuccess, handleClose, tw, userbaseUser, openAppSession]);
 
   const handleUsernameSubmit = useCallback(() => submitLogin(), [submitLogin]);
   submitLoginRef.current = submitLogin;

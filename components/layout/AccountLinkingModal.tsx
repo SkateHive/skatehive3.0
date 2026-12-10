@@ -21,6 +21,7 @@ import { useSignMessage } from "wagmi";
 import { FaEthereum, FaHive, FaLink, FaCheck, FaSync } from "react-icons/fa";
 import { SiFarcaster } from "react-icons/si";
 import { useUserbaseAuth } from "@/contexts/UserbaseAuthContext";
+import { requestFarcasterProof } from "@/lib/userbase/farcasterProof";
 import { useFarcasterSession } from "@/hooks/useFarcasterSession";
 import {
   LinkingOpportunity,
@@ -518,6 +519,17 @@ export default function AccountLinkingModal({
     if (!externalId || !farcasterProfile) return;
     setLinkingType("farcaster");
     try {
+      // The server links (or merges) a fid only with its owner's SIWF signature.
+      const proof = await requestFarcasterProof();
+      if (proof.fid !== String(externalId)) {
+        throw new Error("You signed in with a different Farcaster account.");
+      }
+      const proofFields = {
+        challenge: proof.challenge,
+        message: proof.message,
+        signature: proof.signature,
+      };
+
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 30000);
 
@@ -535,6 +547,7 @@ export default function AccountLinkingModal({
             display_name: farcasterProfile.displayName,
             bio: farcasterProfile.bio,
           },
+          ...proofFields,
         }),
         signal: controller.signal,
       });
@@ -568,6 +581,7 @@ export default function AccountLinkingModal({
               type: "farcaster",
               identifier: externalId,
               source_user_id: data.existing_user_id,
+              ...proofFields,
             }),
           });
           if (!mergeRes.ok) {

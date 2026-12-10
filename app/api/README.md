@@ -105,9 +105,13 @@ Complete documentation for all SkateHive 3.0 API endpoints.
   - **Endpoint:** `POST /api/userbase/auth/sign-up`
   - **Use Case:** First-time email onboarding with profile seed (handle/avatar)
 
-- **Userbase Wallet Bootstrap** - Auto-create user + session on wallet connect
+- **Userbase Sign-in Challenge** - Short-lived challenge to sign before bootstrap
+  - **Endpoint:** `POST /api/userbase/auth/challenge` (`{ type, identifier? }`, no session)
+  - **Use Case:** Hive/EVM sign the returned `message`; Farcaster uses the `nonce` in SIWF
+
+- **Userbase Wallet Bootstrap** - Create user + session from a signed identity
   - **Endpoint:** `POST /api/userbase/auth/bootstrap`
-  - **Use Case:** Create app user/session from Hive/EVM/Farcaster connection
+  - **Use Case:** Create app user/session from Hive/EVM/Farcaster; needs `challenge` + `signature` (+ `public_key` for Hive, `message` for Farcaster), else 401
 
 - **Userbase Auth Lookup** - Check if an email has an account (optional handle validation)
   - **Endpoint:** `POST /api/userbase/auth/lookup`
