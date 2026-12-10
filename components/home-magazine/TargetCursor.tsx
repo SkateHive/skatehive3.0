@@ -9,9 +9,11 @@
 //
 // Only used on the /home route (HomeMagazineClient mounts it there).
 
-import React, { useEffect, useRef, useCallback, useMemo } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useCallback, useMemo, useState } from "react";
 import { gsap } from "gsap";
 import "./TargetCursor.css";
+
+const useIsomorphicLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
 // A position: fixed element is positioned relative to the viewport UNLESS an
 // ancestor establishes a containing block (transform, perspective, filter,
@@ -73,14 +75,16 @@ const TargetCursor: React.FC<TargetCursorProps> = ({
   const tickerFnRef = useRef<(() => void) | null>(null);
   const activeStrengthRef = useRef({ current: 0 });
 
-  const isMobile = useMemo(() => {
-    if (typeof window === "undefined") return false;
+  // Start as the server renders (cursor drawn) and decide before the first
+  // paint, so hydration matches and desktop never flickers.
+  const [isMobile, setIsMobile] = useState(false);
+  useIsomorphicLayoutEffect(() => {
     const hasTouchScreen = "ontouchstart" in window || navigator.maxTouchPoints > 0;
     const isSmallScreen = window.innerWidth <= 768;
     const userAgent = navigator.userAgent || navigator.vendor || (window as unknown as { opera?: string }).opera || "";
     const mobileRegex = /android|webos|iphone|ipad|ipod|blackberry|iemobile|opera mini/i;
     const isMobileUserAgent = mobileRegex.test(userAgent.toLowerCase());
-    return (hasTouchScreen && isSmallScreen) || isMobileUserAgent;
+    setIsMobile((hasTouchScreen && isSmallScreen) || isMobileUserAgent);
   }, []);
 
   const constants = useMemo(
