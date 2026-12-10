@@ -6,6 +6,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { saveFarcasterSession } from "@/hooks/useFarcasterSession";
 import { resolveSiweConfig } from "@/lib/farcaster/siweConfig";
 import FarcasterSignInModal from "./FarcasterSignInModal";
+import { useUserbaseAuth } from "@/contexts/UserbaseAuthContext";
+import {
+  bootstrapFarcasterSession,
+  cancelFarcasterProof,
+  deliverFarcasterProof,
+  farcasterSignInNonce,
+  proofFromSignIn,
+} from "@/lib/userbase/farcasterProof";
 
 // APP_CONFIG is only the non-browser fallback — this module is loaded with
 // ssr:false, so in practice window.location is what gets used. See
@@ -78,6 +86,7 @@ function FarcasterAuthInner({
       // May never fire due to auth-kit race condition — handled in effect below
     },
     onError: (err: any) => {
+      deliverFarcasterProof(null);
       onError?.(err);
     },
     onStatusResponse: (res: any) => {
@@ -87,8 +96,14 @@ function FarcasterAuthInner({
       }
       onStatusResponse?.(res);
     },
-    ...(nonce ? { nonce } : {}),
+    // A server challenge nonce, so the signed message proves the fid to our API.
+    nonce: nonce ?? farcasterSignInNonce,
   });
+
+  // Read in the success effect without re-running it when the session changes.
+  const { user: userbaseUser, refresh: refreshUserbase } = useUserbaseAuth();
+  const userbaseRef = useRef({ userbaseUser, refreshUserbase });
+  userbaseRef.current = { userbaseUser, refreshUserbase };
 
   // Manually fire onSuccess when auth completes
   useEffect(() => {
@@ -107,9 +122,28 @@ function FarcasterAuthInner({
           verifications: d.verifications,
         });
       }
-      onSuccess?.(d || {});
+      const proof = proofFromSignIn(d);
+      // Linking or merging asked for this sign-in: it uses the proof itself.
+      if (deliverFarcasterProof(proof)) {
+        onSuccess?.(d || {});
+        return;
+      }
+      void (async () => {
+        const { userbaseUser, refreshUserbase } = userbaseRef.current;
+        if (proof && !userbaseUser) {
+          try {
+            await bootstrapFarcasterSession(proof, d);
+            await refreshUserbase();
+          } catch (err) {
+            console.error("Farcaster app-account sign-in failed:", err);
+            onError?.(err);
+            return;
+          }
+        }
+        onSuccess?.(d || {});
+      })();
     }
-  }, [isSuccess, validSignature, data, onSuccess]);
+  }, [isSuccess, validSignature, data, onSuccess, onError]);
 
   // Refs for stable function references (auth-kit returns new refs every render)
   const signInRef = useRef(signIn);
@@ -141,6 +175,7 @@ function FarcasterAuthInner({
 
   const closeFlow = useCallback(() => {
     setIsFlowOpen(false);
+    cancelFarcasterProof();
     // Reset auth-kit so the next attempt gets a fresh channel instead of
     // reusing a stale, already-consumed one.
     signOutRef.current();

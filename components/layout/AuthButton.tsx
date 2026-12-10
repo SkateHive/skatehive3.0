@@ -28,7 +28,6 @@ import MergeAccountModal, { MergeType } from "../profile/MergeAccountModal";
 import { mergeAccounts, generateMergePreview } from "@/lib/services/mergeAccounts";
 import { ProfileDiff } from "@/lib/utils/profileDiff";
 import { useUserbaseAuth } from "@/contexts/UserbaseAuthContext";
-import { bootstrapHiveSession } from "@/lib/userbase/bootstrapHiveSession";
 
 interface ConnectionStatus {
   name: string;
@@ -294,26 +293,13 @@ export default function AuthButton() {
     setModalDisplayed(true);
   }, []);
 
-  // Explicitly bridge the connected Hive identity into an app-account session
-  // instead of relying on the passive (silent-on-failure, throttled) bootstrapper.
-  const handleHiveLoginSuccess = useCallback(
-    async (username: string) => {
-      setIsConnectionModalOpen(false);
-      setModalDisplayed(false);
-      try {
-        await bootstrapHiveSession(username);
-        await refresh();
-      } catch (e: any) {
-        toast({
-          status: "error",
-          title: "Sign-in failed",
-          description: e?.message || "Please try again.",
-          duration: 6000,
-        });
-      }
-    },
-    [refresh, toast]
-  );
+  // HiveLoginModal already opened the app-account session with the login
+  // signature (and reported any failure); just reload it.
+  const handleHiveLoginSuccess = useCallback(async () => {
+    setIsConnectionModalOpen(false);
+    setModalDisplayed(false);
+    await refresh();
+  }, [refresh]);
 
   const handleFarcasterConnect = useCallback(() => {
     if (isFarcasterAuthInProgress || isFarcasterConnected) return;

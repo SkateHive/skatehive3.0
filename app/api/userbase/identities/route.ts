@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
 import { redactIdentityRows } from "@/lib/userbase/identityMetadata";
+import { checkIdentityProof, requestHost } from "@/lib/userbase/proofs";
 
 const supabaseUrl =
   process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -168,6 +169,16 @@ export async function POST(request: NextRequest) {
       { error: "Farcaster fid is required" },
       { status: 400 }
     );
+  }
+
+  // Linking needs the fid owner's SIWF signature over a server challenge.
+  const proofError = await checkIdentityProof(body, {
+    type: "farcaster",
+    identifier: externalId!,
+    domain: requestHost(request),
+  });
+  if (proofError) {
+    return NextResponse.json({ error: proofError }, { status: 401 });
   }
 
   const identifierField = "external_id";

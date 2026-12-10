@@ -3,6 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
 import { isAddress } from "ethers";
 import { checkHiveAccountExists, validateHiveUsernameFormat } from "@/lib/utils/hiveAccountUtils";
+import { checkIdentityProof, requestHost } from "@/lib/userbase/proofs";
 
 const supabaseUrl =
   process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -194,6 +195,17 @@ export async function POST(request: NextRequest) {
 
   const identifierField =
     type === "hive" ? "handle" : type === "evm" ? "address" : "external_id";
+
+  // The caller must prove they own the identity (signed challenge from
+  // /auth/challenge) before it opens or creates an account.
+  const proofError = await checkIdentityProof(body, {
+    type,
+    identifier,
+    domain: requestHost(request),
+  });
+  if (proofError) {
+    return NextResponse.json({ error: proofError }, { status: 401 });
+  }
 
   // Always look up existing identity for all types.
   // Without this check, EVM/Farcaster users get a brand-new account on every

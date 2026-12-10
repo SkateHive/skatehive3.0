@@ -5,6 +5,7 @@ import { isAddress, getAddress, verifyMessage } from "ethers";
 import { PublicKey, Signature, cryptoUtils } from "@hiveio/dhive";
 import fetchAccount from "@/lib/hive/fetchAccount";
 import { validateHiveUsernameFormat } from "@/lib/utils/hiveAccountUtils";
+import { checkIdentityProof, requestHost } from "@/lib/userbase/proofs";
 
 const supabaseUrl =
   process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -488,6 +489,18 @@ export async function POST(request: NextRequest) {
       return verified.error;
     }
     challengeId = verified.challengeId;
+  }
+
+  if (type === "farcaster") {
+    // SIWF signature over a server challenge (/auth/challenge).
+    const proofError = await checkIdentityProof(payload, {
+      type: "farcaster",
+      identifier,
+      domain: requestHost(request),
+    });
+    if (proofError) {
+      return NextResponse.json({ error: proofError }, { status: 401 });
+    }
   }
 
   const mergeMetadata = {

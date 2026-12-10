@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
-import { PublicKey, Signature, cryptoUtils } from "@hiveio/dhive";
+import { hiveSignatureSatisfiesPosting } from "@/lib/userbase/proofs";
 import { isAddress } from "ethers";
 import fetchAccount from "@/lib/hive/fetchAccount";
 import { migrateLegacyMetadata } from "@/lib/utils/metadataMigration";
@@ -103,25 +103,6 @@ function buildMessage({
     "",
     "If you did not request this, you can ignore this message.",
   ].join("\n");
-}
-
-function parseSignature(signature: string) {
-  let normalized = signature.trim().toLowerCase();
-  if (normalized.startsWith("0x")) {
-    normalized = normalized.slice(2);
-  }
-  if (!/^[0-9a-f]+$/.test(normalized)) {
-    return null;
-  }
-
-  const buffer = Buffer.from(normalized, "hex");
-  if (buffer.length === 65) {
-    return Signature.fromBuffer(buffer);
-  }
-  if (buffer.length === 64) {
-    return new Signature(buffer, 0);
-  }
-  return null;
 }
 
 async function upsertIdentity({
@@ -281,33 +262,6 @@ export async function POST(request: NextRequest) {
 
   const message = challenge.message;
 
-  const signature = parseSignature(signatureRaw);
-  if (!signature) {
-    return NextResponse.json(
-      { error: "Invalid signature format" },
-      { status: 400 }
-    );
-  }
-
-  let isValid = false;
-  try {
-    const digest = cryptoUtils.sha256(Buffer.from(message));
-    const publicKeyObj = PublicKey.fromString(publicKey);
-    isValid = publicKeyObj.verify(digest, signature);
-  } catch (error) {
-    return NextResponse.json(
-      { error: "Signature verification failed" },
-      { status: 400 }
-    );
-  }
-
-  if (!isValid) {
-    return NextResponse.json(
-      { error: "Signature does not match" },
-      { status: 400 }
-    );
-  }
-
   let accountData;
   try {
     accountData = await fetchAccount(handle);
@@ -318,13 +272,10 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const postingKeys = accountData.account.posting?.key_auths?.map(
-    (entry) => entry[0]
-  );
-  if (!postingKeys?.includes(publicKey)) {
+  if (!hiveSignatureSatisfiesPosting(accountData.account.posting, message, signatureRaw, publicKey)) {
     return NextResponse.json(
-      { error: "Public key not authorized for posting" },
-      { status: 403 }
+      { error: "Signature does not match a posting key of this account" },
+      { status: 400 }
     );
   }
 

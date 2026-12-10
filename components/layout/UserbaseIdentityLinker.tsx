@@ -15,6 +15,7 @@ import { KeyTypes } from "@aioha/aioha";
 import { useAccount, useDisconnect, useSignMessage } from "wagmi";
 import { useFarcasterSession } from "@/hooks/useFarcasterSession";
 import { useUserbaseAuth } from "@/contexts/UserbaseAuthContext";
+import { requestFarcasterProof } from "@/lib/userbase/farcasterProof";
 import { useTranslations } from "@/lib/i18n/hooks";
 import { useSkateDialog } from "@/hooks/useSkateDialog";
 
@@ -249,6 +250,11 @@ export default function UserbaseIdentityLinker({
     if (!farcasterFid) return;
     setLinkingType("farcaster");
     try {
+      // The server links a fid only with its owner's SIWF signature.
+      const proof = await requestFarcasterProof();
+      if (proof.fid !== farcasterFid) {
+        throw new Error("You signed in with a different Farcaster account.");
+      }
       const response = await fetch("/api/userbase/identities", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -263,6 +269,9 @@ export default function UserbaseIdentityLinker({
             display_name: farcasterProfile?.displayName || null,
             bio: farcasterProfile?.bio || null,
           },
+          challenge: proof.challenge,
+          message: proof.message,
+          signature: proof.signature,
         }),
       });
       const data = await response.json();

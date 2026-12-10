@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
-import { getAddress, verifyMessage } from "ethers";
+import { checkIdentityProof, requestHost } from "@/lib/userbase/proofs";
 import { fetchFarcasterProfileByFid } from "@/lib/farcaster/neynar";
 
 const supabaseUrl =
@@ -79,31 +79,6 @@ async function getSessionUserId(request: NextRequest) {
   return { userId: session.user_id };
 }
 
-function buildMessage({
-  userId,
-  fid,
-  username,
-  nonce,
-  issuedAt,
-}: {
-  userId: string;
-  fid: string;
-  username: string;
-  nonce: string;
-  issuedAt: string;
-}) {
-  return [
-    "Skatehive wants to link your Farcaster account to your app account.",
-    "",
-    `User ID: ${userId}`,
-    `Farcaster: @${username} (FID: ${fid})`,
-    `Nonce: ${nonce}`,
-    `Issued at: ${issuedAt}`,
-    "",
-    "If you did not request this, you can ignore this message.",
-  ].join("\n");
-}
-
 export async function POST(request: NextRequest) {
   const session = await getSessionUserId(request);
   if (session.error) {
@@ -121,8 +96,6 @@ export async function POST(request: NextRequest) {
   }
 
   const fidRaw = body?.fid;
-  const signature = body?.signature;
-  const message = body?.message;
 
   if (!fidRaw) {
     return NextResponse.json(
@@ -139,18 +112,14 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  if (!signature || typeof signature !== "string") {
-    return NextResponse.json(
-      { error: "Missing signature" },
-      { status: 400 }
-    );
-  }
-
-  if (!message || typeof message !== "string") {
-    return NextResponse.json(
-      { error: "Missing message" },
-      { status: 400 }
-    );
+  // SIWF message signed over a server challenge (/auth/challenge).
+  const proofError = await checkIdentityProof(body, {
+    type: "farcaster",
+    identifier: fid,
+    domain: requestHost(request),
+  });
+  if (proofError) {
+    return NextResponse.json({ error: proofError }, { status: 401 });
   }
 
   // Fetch Farcaster profile from Neynar to get custody address
@@ -171,32 +140,6 @@ export async function POST(request: NextRequest) {
   }
 
   const custodyAddress = farcasterProfile.custodyAddress.toLowerCase();
-
-  // Verify the message format matches expected structure
-  if (!message.includes(`FID: ${fid}`) || !message.includes("Skatehive wants to link your Farcaster account")) {
-    return NextResponse.json(
-      { error: "Invalid message format" },
-      { status: 400 }
-    );
-  }
-
-  // Verify the signature using the custody address
-  let recovered: string;
-  try {
-    recovered = verifyMessage(message, signature);
-  } catch (error) {
-    return NextResponse.json(
-      { error: "Invalid signature" },
-      { status: 400 }
-    );
-  }
-
-  if (getAddress(recovered).toLowerCase() !== custodyAddress) {
-    return NextResponse.json(
-      { error: "Signature does not match custody address" },
-      { status: 400 }
-    );
-  }
 
   // Check if identity already exists for this user
   const { data: existing, error: existingError } = await supabase!
