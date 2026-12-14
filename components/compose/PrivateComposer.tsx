@@ -1,8 +1,8 @@
 "use client";
 
 import { getLastSnapsContainer } from "@/lib/hive/client-functions";
-import { useEffect, useRef, useState } from "react";
-import { Box, Button, Checkbox, FormControl, FormLabel, Heading, Input, Link, Text, Textarea, VStack } from "@chakra-ui/react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Box, Button, Checkbox, FormControl, FormLabel, HStack, Heading, Input, Link, Text, Textarea, VStack } from "@chakra-ui/react";
 import { useAioha } from "@aioha/react-ui";
 import NextLink from "next/link";
 import { useTranslations } from "@/contexts/LocaleContext";
@@ -18,7 +18,19 @@ export function PrivateComposerPage({ snap = false }: { snap?: boolean }) {
   return <PrivateComposer key={user || ""} author={user || ""} snap={snap} />;
 }
 
-function PrivateComposer({ author, snap }: { author: string; snap: boolean }) {
+/** Private snap form shown inside the feed's snap composer when its private toggle is on. */
+export function InlinePrivateSnapComposer({ initialBody, toggle }: { initialBody?: string; toggle: (busy: boolean) => ReactNode }) {
+  const { user } = useAioha();
+  return <PrivateComposer key={user || ""} author={user || ""} snap inline initialBody={initialBody} toggle={toggle} />;
+}
+
+function PrivateComposer({ author, snap, inline = false, initialBody = "", toggle }: {
+  author: string;
+  snap: boolean;
+  inline?: boolean;
+  initialBody?: string;
+  toggle?: (busy: boolean) => ReactNode;
+}) {
   const t = useTranslations("composePrivacy");
   const share = useTranslations("passwordAccess");
   const [byPassword, setByPassword] = useState(false);
@@ -26,7 +38,7 @@ function PrivateComposer({ author, snap }: { author: string; snap: boolean }) {
   const invalidPassword = byPassword && password.trim().length < 16;
   const { aioha } = useAioha();
   const [title, setTitle] = useState("");
-  const [body, setBody] = useState("");
+  const [body, setBody] = useState(initialBody);
   const [photos, setPhotos] = useState<File[]>([]);
   const [strip, setStrip] = useState(false);
   const [pending, setPending] = useState(false);
@@ -75,12 +87,15 @@ function PrivateComposer({ author, snap }: { author: string; snap: boolean }) {
   }
 
   return (
-    <Box as="main" maxW="680px" mx="auto" px={5} py={8} color="text">
-      <VStack align="stretch" spacing={5}>
-        <Link as={NextLink} href="/compose" color="primary">{t("publicEditor")}</Link>
-        <Heading size="lg">{byPassword ? share("mode") : t(snap ? "privateSnap" : "privateHeading")}</Heading>
+    <Box as={inline ? "div" : "main"} maxW={inline ? undefined : "680px"} mx="auto" px={inline ? 4 : 5} py={inline ? 4 : 8} color="text">
+      <VStack align="stretch" spacing={inline ? 3 : 5}>
+        {!inline && <Link as={NextLink} href="/compose" color="primary">{t("publicEditor")}</Link>}
+        {!inline && <Heading size="lg">{byPassword ? share("mode") : t(snap ? "privateSnap" : "privateHeading")}</Heading>}
         {published ? (
-          <Link as={NextLink} href={published} color="primary">{t("openPost")}</Link>
+          <HStack justify="space-between">
+            <Link as={NextLink} href={published} color="primary">{t("openPost")}</Link>
+            {toggle?.(false)}
+          </HStack>
         ) : (
           <>
             <Text color="dim">{t("privateHint")}</Text>
@@ -91,8 +106,8 @@ function PrivateComposer({ author, snap }: { author: string; snap: boolean }) {
               <Input value={title} maxLength={123} onChange={e => setTitle(e.target.value)} />
             </FormControl>}
             <FormControl isDisabled={pending}>
-              <FormLabel>{t("body")}</FormLabel>
-              <Textarea value={body} rows={10} onChange={e => setBody(e.target.value)} />
+              {!inline && <FormLabel>{t("body")}</FormLabel>}
+              <Textarea aria-label={t("body")} value={body} rows={inline ? 4 : 10} bg={inline ? "background" : undefined} autoFocus={inline} onChange={e => setBody(e.target.value)} />
             </FormControl>
             <FormControl isDisabled={pending}>
               <FormLabel>{t("photos")}</FormLabel>
@@ -101,10 +116,13 @@ function PrivateComposer({ author, snap }: { author: string; snap: boolean }) {
             <PhotoPrivacyOptions enabled={strip} onChange={value => { if (!pending) setStrip(value); }} />
             {!author && <Text>{t("connect")}</Text>}
             {error && <Text role="alert" color="error">{error}</Text>}
-            <Button alignSelf="start" bg="primary" color="background" isLoading={pending} loadingText={t("preparing")}
-              isDisabled={invalidPassword || !author || (!snap && !title.trim()) || (!body.trim() && !photos.length)} onClick={publish}>
-              {byPassword ? share("publish") : t("publish")}
-            </Button>
+            <HStack justify={toggle ? "space-between" : "flex-start"}>
+              {toggle?.(pending)}
+              <Button bg="primary" color="background" isLoading={pending} loadingText={t("preparing")}
+                isDisabled={invalidPassword || !author || (!snap && !title.trim()) || (!body.trim() && !photos.length)} onClick={publish}>
+                {byPassword ? share("publish") : t("publish")}
+              </Button>
+            </HStack>
           </>
         )}
       </VStack>
