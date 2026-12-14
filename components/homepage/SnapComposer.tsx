@@ -82,7 +82,8 @@ import {
 } from "@/lib/utils/videoThumbnailUtils";
 import { generateVideoIframeMarkdown, uploadToIpfs } from "@/lib/markdown/composeUtils";
 import { FaVideo } from "react-icons/fa6";
-import { FaLock, FaTimes } from "react-icons/fa";
+import { FaLock, FaLockOpen, FaTimes } from "react-icons/fa";
+import { InlinePrivateSnapComposer } from "@/components/compose/PrivateComposer";
 import ImageCompressor from "@/lib/utils/ImageCompressor";
 import { ImageCompressorRef } from "@/lib/utils/ImageCompressor";
 import imageCompression from "browser-image-compression";
@@ -239,6 +240,11 @@ const SnapComposer = React.memo(function SnapComposer({
   const postBodyRef = useRef<HTMLTextAreaElement>(null);
   const [selectedGif, setSelectedGif] = useState<IGif | null>(null);
   const [isGiphyModalOpen, setGiphyModalOpen] = useState(false);
+  // Private mode swaps the public composer (kept mounted, hidden) for the
+  // encrypted snap form. Only the typed text is carried over: media attached
+  // here was already uploaded publicly.
+  const [privateMode, setPrivateMode] = useState(false);
+  const [privateSeed, setPrivateSeed] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number[]>([]);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
@@ -1829,6 +1835,40 @@ const SnapComposer = React.memo(function SnapComposer({
   // Only render the composer if user is logged in
   if (!canUseAppFeatures) return null;
 
+  const canGoPrivate = isMainFeedSnap && pa === HIVE_CONFIG.THREADS.AUTHOR;
+  const privateToggle = (
+    <Tooltip label={t("composePrivacy.privateSnap")} placement="top">
+      <IconButton
+        id="snap-composer-private-btn"
+        data-testid="snap-composer-private"
+        aria-label={t("composePrivacy.privateSnap")}
+        aria-pressed={privateMode}
+        icon={privateMode ? <FaLock size={18} /> : <FaLockOpen size={18} />}
+        variant="ghost"
+        color={privateMode ? "background" : "primary"}
+        bg={privateMode ? "primary" : undefined}
+        isDisabled={isLoading || isUploadingMedia}
+        border="2px solid transparent"
+        borderRadius="full"
+        height="48px"
+        width="48px"
+        p={0}
+        display="flex"
+        alignItems="center"
+        justifyContent="center"
+        _hover={{
+          borderColor: "primary",
+          boxShadow: "0 0 0 2px var(--chakra-colors-primary)",
+        }}
+        _active={{ borderColor: "accent" }}
+        onClick={() => {
+          if (!privateMode) setPrivateSeed(postBodyRef.current?.value || "");
+          setPrivateMode(!privateMode);
+        }}
+      />
+    </Tooltip>
+  );
+
   return (
     <Box position="relative">
       {/* Matrix Overlay during media processing */}
@@ -1884,6 +1924,7 @@ const SnapComposer = React.memo(function SnapComposer({
           </Box>
         )}
         <Box
+          display={privateMode ? "none" : undefined}
           p={4}
           mb={1}
           borderRadius="base"
@@ -2034,8 +2075,8 @@ const SnapComposer = React.memo(function SnapComposer({
             </HStack>
           )}
 
-          <HStack justify="space-between" mb={0}>
-            <HStack spacing={3} align="center" wrap="nowrap">
+          <HStack justify="space-between" mb={0} flexWrap="wrap" rowGap={2}>
+            <HStack spacing={{ base: 1, sm: 3 }} align="center" wrap="nowrap">
               {/* Media Upload Button */}
               <Box position="relative">
                 {isReply ? (
@@ -2259,33 +2300,7 @@ const SnapComposer = React.memo(function SnapComposer({
                   />
                 )}
               </Tooltip>
-              {isMainFeedSnap && pa === HIVE_CONFIG.THREADS.AUTHOR && (
-                <Tooltip label={t("composePrivacy.privateSnap")} placement="top">
-                  <IconButton
-                    as={NextLink}
-                    href="/compose/private/snap"
-                    id="snap-composer-private-btn"
-                    data-testid="snap-composer-private"
-                    aria-label={t("composePrivacy.privateSnap")}
-                    icon={<FaLock color="var(--chakra-colors-primary)" size={20} />}
-                    variant="ghost"
-                    isDisabled={isLoading}
-                    border="2px solid transparent"
-                    borderRadius="full"
-                    height="48px"
-                    width="48px"
-                    p={0}
-                    display="flex"
-                    alignItems="center"
-                    justifyContent="center"
-                    _hover={{
-                      borderColor: "primary",
-                      boxShadow: "0 0 0 2px var(--chakra-colors-primary)",
-                    }}
-                    _active={{ borderColor: "accent" }}
-                  />
-                </Tooltip>
-              )}
+              {canGoPrivate && privateToggle}
             </HStack>
             <Box display={buttonSize === "sm" ? "inline-block" : undefined}>
               <ButtonGroup isAttached>
@@ -2409,6 +2424,9 @@ const SnapComposer = React.memo(function SnapComposer({
           )}
         </Box>
       </Box>
+      {privateMode && (
+        <InlinePrivateSnapComposer initialBody={privateSeed} toggle={privateToggle} />
+      )}
       {/* Direct GIF Maker */}
       <GIFMakerWithSelector
         ref={gifMakerWithSelectorRef}
