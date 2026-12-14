@@ -2,6 +2,7 @@ import { extractImageUrls } from "@/lib/utils/extractImageUrls";
 
 import { APP_CONFIG } from "@/config/app.config";
 import { groupIdForMimeType } from "@/lib/pinata/groups";
+import { PINATA_API_URL } from '@/lib/pinata/api';
 
 // Helper function to get file extension from MIME type
 const getExtensionFromMimeType = (mimeType: string): string => {
@@ -230,7 +231,7 @@ const uploadToIpfsDirect = async (
     formData.append('pinataMetadata', JSON.stringify(pinataMetadata));
     formData.append('pinataOptions', JSON.stringify(pinataOptions));
 
-    const response = await fetch('https://api.pinata.cloud/pinning/pinFileToIPFS', {
+    const response = await fetch(`${PINATA_API_URL}/pinning/pinFileToIPFS`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${jwt}` },
         body: formData,

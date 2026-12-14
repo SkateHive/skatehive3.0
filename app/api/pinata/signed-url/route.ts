@@ -1,6 +1,43 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { uploadLimiter, getClientIP } from '@/lib/utils/rate-limiter';
 import { logUpload } from '@/lib/utils/upload-logger';
+import { createClient } from '@supabase/supabase-js';
+import { PINATA_API_URL, IS_PINATA_CLOUD } from '@/lib/pinata/api';
+import { resolveSessionUserId } from '@/lib/userbase/session';
+import { getHiveUsername } from '@/lib/userbase/keyManagement';
+
+const supabaseUrl = process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
+const supabaseServiceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+const supabase =
+  supabaseUrl && supabaseServiceKey
+    ? createClient(supabaseUrl, supabaseServiceKey, { auth: { autoRefreshToken: false, persistSession: false } })
+    : null;
+
+/**
+ * Hive username of the signed-in userbase account, or null (keychain-only
+ * users have no userbase session; their uploads stay unbound, as before).
+ * Prefers the account behind a stored posting key, then the account's
+ * verified Hive identity (wallet sign-in stores no key), primary first.
+ */
+async function sessionHiveUsername(request: NextRequest): Promise<string | null> {
+  try {
+    const userId = await resolveSessionUserId(request, supabase);
+    if (!userId || !supabase) return null;
+    const fromKey = await getHiveUsername(supabase, userId);
+    if (fromKey) return fromKey;
+    const { data } = await supabase
+      .from('userbase_identities')
+      .select('handle')
+      .eq('user_id', userId)
+      .eq('type', 'hive')
+      .order('is_primary', { ascending: false })
+      .limit(1);
+    const handle = data?.[0]?.handle;
+    return typeof handle === 'string' && handle ? handle.toLowerCase() : null;
+  } catch {
+    return null;
+  }
+}
 
 /**
  * Returns a single-use temporary JWT for direct client-side uploads to Pinata.
@@ -33,7 +70,12 @@ export async function GET(request: NextRequest) {
   // Generate a single-use temporary API key scoped only to pinFileToIPFS.
   // The permanent PINATA_JWT stays server-side; the browser only ever sees
   // a key that auto-expires after one upload.
-  const keyResponse = await fetch('https://api.pinata.cloud/users/generateApiKey', {
+  // The self-hosted pinning service accepts `creator` and stamps it on the
+  // upload's keyvalues, overriding whatever the browser sends. Pinata has no
+  // such field, so it is only sent off Pinata.
+  const creator = IS_PINATA_CLOUD ? null : await sessionHiveUsername(request);
+
+  const keyResponse = await fetch(`${PINATA_API_URL}/users/generateApiKey`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -42,6 +84,7 @@ export async function GET(request: NextRequest) {
     body: JSON.stringify({
       keyName: `temp-upload-${Date.now()}`,
       maxUses: 1,
+      ...(creator && { creator }),
       permissions: {
         endpoints: {
           pinning: {

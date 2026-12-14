@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { PINATA_API_URL } from '@/lib/pinata/api';
 
 export async function POST(request: Request) {
     const pinataJwt = process.env.PINATA_JWT;
@@ -40,7 +41,7 @@ export async function POST(request: Request) {
             pinataOptions,
         };
 
-        const uploadResponse = await fetch('https://api.pinata.cloud/pinning/pinJSONToIPFS', {
+        const uploadResponse = await fetch(`${PINATA_API_URL}/pinning/pinJSONToIPFS`, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',

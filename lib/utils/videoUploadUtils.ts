@@ -4,6 +4,7 @@
 
 import { APP_CONFIG } from "@/config/app.config";
 import { uploadToIpfsSmart } from "./ipfsUpload";
+import { PINATA_API_URL } from '@/lib/pinata/api';
 
 export function getVideoDuration(file: File): Promise<number> {
   return new Promise((resolve, reject) => {
@@ -178,7 +179,7 @@ export async function uploadDirectToPinata(
 
     xhr.timeout = 600000; // 10 minutes for large files
 
-    xhr.open("POST", "https://api.pinata.cloud/pinning/pinFileToIPFS");
+    xhr.open("POST", `${PINATA_API_URL}/pinning/pinFileToIPFS`);
     xhr.setRequestHeader("Authorization", `Bearer ${jwt}`);
     xhr.send(formData);
   });
