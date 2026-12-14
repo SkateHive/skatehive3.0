@@ -19,7 +19,7 @@ export function PrivateComposerPage({ snap = false }: { snap?: boolean }) {
 }
 
 /** Private snap form shown inside the feed's snap composer when its private toggle is on. */
-export function InlinePrivateSnapComposer({ initialBody, toggle }: { initialBody?: string; toggle: ReactNode }) {
+export function InlinePrivateSnapComposer({ initialBody, toggle }: { initialBody?: string; toggle: (busy: boolean) => ReactNode }) {
   const { user } = useAioha();
   return <PrivateComposer key={user || ""} author={user || ""} snap inline initialBody={initialBody} toggle={toggle} />;
 }
@@ -29,7 +29,7 @@ function PrivateComposer({ author, snap, inline = false, initialBody = "", toggl
   snap: boolean;
   inline?: boolean;
   initialBody?: string;
-  toggle?: ReactNode;
+  toggle?: (busy: boolean) => ReactNode;
 }) {
   const t = useTranslations("composePrivacy");
   const share = useTranslations("passwordAccess");
@@ -94,7 +94,7 @@ function PrivateComposer({ author, snap, inline = false, initialBody = "", toggl
         {published ? (
           <HStack justify="space-between">
             <Link as={NextLink} href={published} color="primary">{t("openPost")}</Link>
-            {toggle}
+            {toggle?.(false)}
           </HStack>
         ) : (
           <>
@@ -117,7 +117,7 @@ function PrivateComposer({ author, snap, inline = false, initialBody = "", toggl
             {!author && <Text>{t("connect")}</Text>}
             {error && <Text role="alert" color="error">{error}</Text>}
             <HStack justify={toggle ? "space-between" : "flex-start"}>
-              {toggle}
+              {toggle?.(pending)}
               <Button bg="primary" color="background" isLoading={pending} loadingText={t("preparing")}
                 isDisabled={invalidPassword || !author || (!snap && !title.trim()) || (!body.trim() && !photos.length)} onClick={publish}>
                 {byPassword ? share("publish") : t("publish")}

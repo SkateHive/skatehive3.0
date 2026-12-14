@@ -244,7 +244,7 @@ const SnapComposer = React.memo(function SnapComposer({
   // encrypted snap form. Only the typed text is carried over: media attached
   // here was already uploaded publicly.
   const [privateMode, setPrivateMode] = useState(false);
-  const [privateSeed, setPrivateSeed] = useState("");
+  const [privateSeed, setPrivateSeed] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<number[]>([]);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
@@ -1836,7 +1836,7 @@ const SnapComposer = React.memo(function SnapComposer({
   if (!canUseAppFeatures) return null;
 
   const canGoPrivate = isMainFeedSnap && pa === HIVE_CONFIG.THREADS.AUTHOR;
-  const privateToggle = (
+  const privateToggle = (privateBusy = false) => (
     <Tooltip label={t("composePrivacy.privateSnap")} placement="top">
       <IconButton
         id="snap-composer-private-btn"
@@ -1847,7 +1847,7 @@ const SnapComposer = React.memo(function SnapComposer({
         variant="ghost"
         color={privateMode ? "background" : "primary"}
         bg={privateMode ? "primary" : undefined}
-        isDisabled={isLoading || isUploadingMedia}
+        isDisabled={privateBusy || isLoading || isUploadingMedia || isPublishing}
         border="2px solid transparent"
         borderRadius="full"
         height="48px"
@@ -1862,7 +1862,9 @@ const SnapComposer = React.memo(function SnapComposer({
         }}
         _active={{ borderColor: "accent" }}
         onClick={() => {
-          if (!privateMode) setPrivateSeed(postBodyRef.current?.value || "");
+          // The private form stays mounted once opened, so its draft and
+          // photos survive switching back; text is carried over only once.
+          if (!privateMode && privateSeed === null) setPrivateSeed(postBodyRef.current?.value || "");
           setPrivateMode(!privateMode);
         }}
       />
@@ -2300,7 +2302,7 @@ const SnapComposer = React.memo(function SnapComposer({
                   />
                 )}
               </Tooltip>
-              {canGoPrivate && privateToggle}
+              {canGoPrivate && privateToggle()}
             </HStack>
             <Box display={buttonSize === "sm" ? "inline-block" : undefined}>
               <ButtonGroup isAttached>
@@ -2424,8 +2426,10 @@ const SnapComposer = React.memo(function SnapComposer({
           )}
         </Box>
       </Box>
-      {privateMode && (
-        <InlinePrivateSnapComposer initialBody={privateSeed} toggle={privateToggle} />
+      {privateSeed !== null && (
+        <Box display={privateMode ? undefined : "none"}>
+          <InlinePrivateSnapComposer initialBody={privateSeed} toggle={privateToggle} />
+        </Box>
       )}
       {/* Direct GIF Maker */}
       <GIFMakerWithSelector
