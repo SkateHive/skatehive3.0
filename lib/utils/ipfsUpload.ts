@@ -9,6 +9,7 @@
 
 import { APP_CONFIG } from "@/config/app.config";
 import { groupIdForMimeType } from "@/lib/pinata/groups";
+import { PINATA_API_URL } from '@/lib/pinata/api';
 
 const DIRECT_UPLOAD_THRESHOLD = 4 * 1024 * 1024; // 4MB
 
@@ -107,7 +108,7 @@ export async function uploadToIpfsSmart(
       }));
 
       const jwt = await getSignedJwt();
-      endpoint = 'https://api.pinata.cloud/pinning/pinFileToIPFS';
+      endpoint = `${PINATA_API_URL}/pinning/pinFileToIPFS`;
       headers = { 'Authorization': `Bearer ${jwt}` };
     } else {
       formData.append('creator', creator || 'anonymous');

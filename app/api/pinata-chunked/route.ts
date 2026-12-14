@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { PINATA_API_URL } from '@/lib/pinata/api';
 
 // Chunked upload handler for large files
 export async function POST(request: Request) {
@@ -51,7 +52,7 @@ export async function POST(request: Request) {
             });
             uploadFormData.append('pinataOptions', pinataOptions);
 
-            const uploadResponse = await fetch('https://api.pinata.cloud/pinning/pinFileToIPFS', {
+            const uploadResponse = await fetch(`${PINATA_API_URL}/pinning/pinFileToIPFS`, {
                 method: 'POST',
                 headers: {
                     'Authorization': `Bearer ${pinataJwt}`,

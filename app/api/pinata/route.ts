@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { uploadLimiter, getClientIP } from '@/lib/utils/rate-limiter';
 import { logUpload } from '@/lib/utils/upload-logger';
 import { groupIdForMimeType } from '@/lib/pinata/groups';
+import { PINATA_API_URL } from '@/lib/pinata/api';
 
 // Enable Edge Runtime for streaming support (no payload size limit)
 export const runtime = 'edge';
@@ -86,7 +87,7 @@ export async function POST(request: NextRequest) {
         });
         uploadFormData.append('pinataOptions', pinataOptions);
 
-        const uploadResponse = await fetch('https://api.pinata.cloud/pinning/pinFileToIPFS', {
+        const uploadResponse = await fetch(`${PINATA_API_URL}/pinning/pinFileToIPFS`, {
             method: 'POST',
             headers: { 'Authorization': `Bearer ${pinataJwt}` },
             body: uploadFormData,

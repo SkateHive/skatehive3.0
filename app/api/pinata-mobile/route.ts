@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { uploadLimiter, getClientIP } from '@/lib/utils/rate-limiter';
 import { logUpload } from '@/lib/utils/upload-logger';
+import { PINATA_API_URL } from '@/lib/pinata/api';
 
 // Edge Runtime — no payload size limit (fixes 413 for large mobile uploads)
 export const runtime = 'edge';
@@ -105,7 +106,7 @@ export async function POST(request: NextRequest) {
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 600000); // 10 minutes
 
-        const uploadResponse = await fetch('https://api.pinata.cloud/pinning/pinFileToIPFS', {
+        const uploadResponse = await fetch(`${PINATA_API_URL}/pinning/pinFileToIPFS`, {
             method: 'POST',
             headers: { 'Authorization': `Bearer ${pinataJwt}` },
             body: uploadFormData,

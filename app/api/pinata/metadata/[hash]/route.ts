@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { PINATA_API_URL } from '@/lib/pinata/api';
 
 // Simple in-memory cache for metadata (consider Redis for production)
 const metadataCache = new Map<string, { data: any; timestamp: number }>();
@@ -36,7 +37,7 @@ export async function GET(
         const controller = new AbortController();
         const timeoutId = setTimeout(() => controller.abort(), 10000); // 10 second timeout
 
-        const response = await fetch(`https://api.pinata.cloud/data/pinList?hashContains=${hash}`, {
+        const response = await fetch(`${PINATA_API_URL}/data/pinList?hashContains=${encodeURIComponent(hash)}`, {
             method: 'GET',
             headers: {
                 'Authorization': `Bearer ${pinataJwt}`,
