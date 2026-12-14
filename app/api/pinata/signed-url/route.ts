@@ -16,12 +16,24 @@ const supabase =
 /**
  * Hive username of the signed-in userbase account, or null (keychain-only
  * users have no userbase session; their uploads stay unbound, as before).
+ * Prefers the account behind a stored posting key, then the account's
+ * verified Hive identity (wallet sign-in stores no key), primary first.
  */
 async function sessionHiveUsername(request: NextRequest): Promise<string | null> {
   try {
     const userId = await resolveSessionUserId(request, supabase);
     if (!userId || !supabase) return null;
-    return await getHiveUsername(supabase, userId);
+    const fromKey = await getHiveUsername(supabase, userId);
+    if (fromKey) return fromKey;
+    const { data } = await supabase
+      .from('userbase_identities')
+      .select('handle')
+      .eq('user_id', userId)
+      .eq('type', 'hive')
+      .order('is_primary', { ascending: false })
+      .limit(1);
+    const handle = data?.[0]?.handle;
+    return typeof handle === 'string' && handle ? handle.toLowerCase() : null;
   } catch {
     return null;
   }
