@@ -4,7 +4,7 @@ import PostPage from "@/components/blog/PostPage";
 import { getPostContent } from "@/lib/hive/server-content";
 import { cleanUsername } from "@/lib/utils/cleanUsername";
 import { Metadata } from "next";
-import { notFound, redirect } from "next/navigation";
+import { notFound, permanentRedirect, redirect } from "next/navigation";
 import { APP_CONFIG } from "@/config/app.config";
 import { safeJsonLdStringify } from "@/lib/utils/safeJsonLd";
 import { buildMiniAppEmbed } from "@/lib/utils/metadata";
@@ -494,6 +494,13 @@ export default async function PostPageRoute({
   const decodedAuthor = decodeURIComponent(author);
   const decodedPermlink = decodeURIComponent(permlink);
   const cleanedAuthor = cleanUsername(decodedAuthor);
+
+  // One cached page per post: /post/@Author/x and /post/author/x were separate
+  // ISR entries. Outside any try/catch so the redirect isn't swallowed.
+  if (!cleanedAuthor) notFound();
+  if (decodedAuthor !== cleanedAuthor) {
+    permanentRedirect(`/post/${encodeURIComponent(cleanedAuthor)}/${permlink}`);
+  }
 
   if (isInvalidPostPermlink(decodedPermlink)) {
     notFound();

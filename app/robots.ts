@@ -36,7 +36,23 @@ export default function robots(): MetadataRoute.Robots {
                 userAgent: 'Bingbot',
                 allow: '/',
                 disallow: COMMON_DISALLOWS,
-            }
+            },
+            {
+                // High-volume crawlers that bring no search traffic: Amazonbot
+                // alone sent ~10K requests/day vs ~393 from Googlebot.
+                userAgent: [
+                    'Amazonbot',
+                    'SemrushBot',
+                    'AhrefsBot',
+                    'MJ12bot',
+                    'DotBot',
+                    'PetalBot',
+                    'Bytespider',
+                    'DataForSeoBot',
+                    'BLEXBot',
+                ],
+                disallow: '/',
+            },
         ],
         sitemap: `${APP_CONFIG.BASE_URL}/sitemap.xml`,
         host: APP_CONFIG.BASE_URL,

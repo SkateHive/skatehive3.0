@@ -1,4 +1,5 @@
 import { Metadata } from "next";
+import { notFound, permanentRedirect } from "next/navigation";
 import { cache } from "react";
 import ProfilePage from "@/components/profile/ProfilePage";
 import { cleanUsername } from "@/lib/utils/cleanUsername";
@@ -17,14 +18,15 @@ const FALLBACK_AVATAR = "https://images.ecency.com/webp/u/default/avatar/small";
 const FALLBACK_BANNER = `${APP_CONFIG.BASE_URL}/ogimage.png`;
 
 // ISR: a profile's header data changes slowly and the live feed/wallet
-// hydrate client-side, so an hour-stale shell is invisible. Previously
+// hydrate client-side, so a 6-hour-stale shell is invisible. Most of the
+// ~9K profile paths are crawler traffic, so the longer tier cuts ISR writes. Previously
 // this route was forced fully dynamic by `headers()` + `cache: "no-store"`,
 // hitting a serverless function on every request (~1.2K/day).
 // `generateStaticParams` returning [] opts the dynamic segment into ISR.
 //
 // Must be a literal — Next statically parses this segment config and rejects
-// imported constants. LISTING tier = 1 hour; see config/revalidate.ts.
-export const revalidate = 3600;
+// imported constants. TAXONOMY tier = 6 hours; see config/revalidate.ts.
+export const revalidate = 21600;
 export const dynamicParams = true;
 
 export async function generateStaticParams() {
@@ -258,6 +260,19 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
 export default async function UserProfilePage(props: Props) {
   const params = await props.params;
   const username = cleanUsername(params.username);
+
+  // One cached page per account: /user/@Name and /user/name were separate
+  // ISR entries for the same profile.
+  if (!username) notFound();
+  let requested = params.username;
+  try {
+    requested = decodeURIComponent(params.username);
+  } catch {
+    // Malformed escape: compare the raw segment.
+  }
+  if (requested !== username) {
+    permanentRedirect(`/user/${encodeURIComponent(username)}`);
+  }
 
   // Build Person JSON-LD + SSR content for SEO
   let personJsonLd: Record<string, unknown> | null = null;
