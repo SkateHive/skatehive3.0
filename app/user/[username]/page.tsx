@@ -47,7 +47,7 @@ const getUserData = cache(async (username: string) => {
     const fetchUserbaseProfile = async () => {
       const userbaseResponse = await fetch(
         new URL(`/api/userbase/profile?handle=${encodeURIComponent(normalized)}`, SELF_ORIGIN).toString(),
-        { next: { revalidate: REVALIDATE.LISTING } }
+        { next: { revalidate: REVALIDATE.TAXONOMY } }
       ).catch(() => null);
       if (userbaseResponse?.ok) {
         const userbaseData = await userbaseResponse.json().catch(() => null);
@@ -131,7 +131,7 @@ const getUserData = cache(async (username: string) => {
     try {
       return await fetch(
         new URL(`/api/userbase/profile?handle=${encodeURIComponent(username)}`, SELF_ORIGIN).toString(),
-        { next: { revalidate: REVALIDATE.LISTING } }
+        { next: { revalidate: REVALIDATE.TAXONOMY } }
       )
         .then(async (resp) => {
           if (!resp.ok) return null;

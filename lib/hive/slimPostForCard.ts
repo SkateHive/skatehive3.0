@@ -1,4 +1,5 @@
 import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
+import { extractImageUrls } from "@/lib/utils/extractImageUrls";
 
 const SUMMARY_CHARS = 600;
 const MAX_EXTRA_IMAGES = 4;
@@ -36,7 +37,10 @@ export function slimPostForCard<T extends object>(post: T): T {
   }
 
   const head = body.slice(0, SUMMARY_CHARS);
-  const extras = matchesPastHead(body, IMAGE_RE).slice(0, MAX_EXTRA_IMAGES);
+  // Keep only images PostCard would accept, so rejected URLs do not use up the slots.
+  const extras = matchesPastHead(body, IMAGE_RE)
+    .filter((image) => extractImageUrls(image).length > 0)
+    .slice(0, MAX_EXTRA_IMAGES);
   if (!YOUTUBE_RE.test(head)) {
     const video = matchesPastHead(body, YOUTUBE_RE)[0];
     if (video) extras.push(video);
