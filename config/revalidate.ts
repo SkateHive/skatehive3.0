@@ -24,6 +24,11 @@ export const REVALIDATE = {
   CONTENT: 86400, // 1 day
   /** Listings that accrue new items: tag feeds, profiles. */
   LISTING: 3600, // 1 hour
+  /**
+   * Long-tail listings reached mostly by crawlers (tag feeds, profile shells).
+   * A longer window cuts ISR write units on pages nobody re-reads.
+   */
+  TAXONOMY: 21600, // 6 hours
   /** Frequently-changing surfaces that still benefit from a short cache. */
   DYNAMIC: 300, // 5 minutes
 } as const;

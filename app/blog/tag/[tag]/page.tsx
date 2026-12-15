@@ -1,20 +1,22 @@
 import { Metadata } from "next";
 import { APP_CONFIG, HIVE_CONFIG } from "@/config/app.config";
+import { notFound, permanentRedirect } from "next/navigation";
 import { getRankedPostsByTag } from "@/lib/hive/server-content";
+import { slimPostForCard } from "@/lib/hive/slimPostForCard";
 import { safeJsonLdStringify } from "@/lib/utils/safeJsonLd";
 import TagPageClient from "./TagPageClient";
 
 const BASE_URL = APP_CONFIG.BASE_URL;
 
-// ISR: cache the tag listing HTML for an hour. The list of posts under a
-// tag gains items slowly and live engagement loads client-side, so a
-// short cache keeps it fresh without per-request SSR.
+// ISR: cache the tag listing HTML for 6 hours. Tag feeds are a long tail
+// reached mostly by crawlers, the list gains items slowly and live engagement
+// loads client-side, so a long cache cuts ISR writes without visible staleness.
 // `generateStaticParams` returning [] is required to opt into ISR on
 // dynamic segments in Next 15 — `revalidate` alone is ignored.
 //
 // Must be a literal — Next statically parses this segment config and rejects
-// imported constants. LISTING tier = 1 hour; see config/revalidate.ts.
-export const revalidate = 3600;
+// imported constants. TAXONOMY tier = 6 hours; see config/revalidate.ts.
+export const revalidate = 21600;
 export const dynamicParams = true;
 
 export async function generateStaticParams() {
@@ -94,9 +96,26 @@ export async function generateMetadata(props: Props): Promise<Metadata> {
   };
 }
 
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 export default async function TagPage(props: Props) {
   const { tag } = await props.params;
-  const decodedTag = decodeURIComponent(tag).replace(/^#/, '');
+  const rawTag = safeDecode(tag);
+  const decodedTag = rawTag.replace(/^#/, '');
+
+  // One cached page per tag: /blog/tag/Skateboarding and /blog/tag/%23skate
+  // used to be separate ISR entries for the same feed. Hive tags are lowercase.
+  const canonicalTag = decodedTag.trim().toLowerCase();
+  if (!canonicalTag) notFound();
+  if (canonicalTag !== rawTag) {
+    permanentRedirect(`/blog/tag/${encodeURIComponent(canonicalTag)}`);
+  }
   const title = formatTagTitle(decodedTag);
 
   const posts = await fetchPostsByTag(decodedTag);
@@ -168,7 +187,7 @@ export default async function TagPage(props: Props) {
           __html: safeJsonLdStringify(collectionJsonLd),
         }}
       />
-      <TagPageClient tag={decodedTag} initialPosts={posts} />
+      <TagPageClient tag={decodedTag} initialPosts={posts.map(slimPostForCard)} />
     </>
   );
 }
