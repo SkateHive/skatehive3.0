@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { checkInternalAuth } from "@/lib/userbase/internalAuth";
 import { PrivateKey } from "@hiveio/dhive";
 import HiveClient from "@/lib/hive/hiveclient";
 
@@ -18,10 +19,7 @@ const supabase =
     : null;
 
 function isAuthorized(request: NextRequest) {
-  const expected = process.env.USERBASE_INTERNAL_TOKEN;
-  if (!expected) return false;
-  const token = request.headers.get("x-userbase-token");
-  return token === expected;
+  return checkInternalAuth(request) === "ok";
 }
 
 async function notifyAlert(payload: Record<string, any>) {

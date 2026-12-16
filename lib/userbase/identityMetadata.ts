@@ -65,12 +65,18 @@ export function redactIdentityRows<T extends { metadata?: unknown }>(
 }
 
 /**
- * Identity metadata sent by the browser, minus `verifications`: verified
- * wallets are only stored as Neynar reports them for the proven fid.
+ * Identity metadata sent by the browser, minus the keys only the server may
+ * write: `verifications` (stored as Neynar reports them for the proven fid)
+ * and every `signer_*` key (written by /api/farcaster/signer, read by the
+ * cast routes to decide whose signer to use).
  */
 export function clientIdentityMetadata(metadata: unknown): Record<string, unknown> {
   if (!metadata || typeof metadata !== "object" || Array.isArray(metadata)) return {};
-  const { verifications: _ignored, ...rest } = metadata as Record<string, unknown>;
+  const rest: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(metadata as Record<string, unknown>)) {
+    if (key === "verifications" || key.startsWith("signer_")) continue;
+    rest[key] = value;
+  }
   return rest;
 }
 

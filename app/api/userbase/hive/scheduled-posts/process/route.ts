@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import crypto from "crypto";
 import { createClient } from "@supabase/supabase-js";
+import { tokensMatch } from "@/lib/userbase/internalAuth";
 import {
   hasGrantedPostingAuthority,
   broadcastAsUserViaAuthority,
@@ -19,11 +19,6 @@ const supabase =
       })
     : null;
 
-function tokensMatch(a: string, b: string): boolean {
-  const aHash = crypto.createHash("sha256").update(a).digest();
-  const bHash = crypto.createHash("sha256").update(b).digest();
-  return crypto.timingSafeEqual(aHash, bHash);
-}
 
 /**
  * Two callers, two credentials (mirrors /api/cron):

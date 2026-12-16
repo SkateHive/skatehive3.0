@@ -16,6 +16,7 @@ import {
 } from "@/lib/crosspost/queue";
 import { publishQueueItemNow } from "@/lib/crosspost/publishQueueItem";
 import { notifyCrossPostQueued } from "@/lib/notifications/appNotifications";
+import { keySatisfiesPostingAuthority } from "@/lib/cofrinhos/auth";
 
 // With the queue switched off this route publishes inline again, and Meta's
 // container polling runs well past the platform's default request ceiling.
@@ -152,9 +153,7 @@ async function resolveSignatureUserId(payload: {
   } catch {
     return { ok: false, status: 404, error: "Hive account not found." };
   }
-  const postingKeys: string[] =
-    account.account.posting?.key_auths?.map((e: any) => e[0]) || [];
-  if (!postingKeys.includes(payload.hivePublicKey)) {
+  if (!keySatisfiesPostingAuthority(account.account.posting, payload.hivePublicKey)) {
     return {
       ok: false,
       status: 403,

@@ -4,6 +4,7 @@ import crypto from "crypto";
 import { PrivateKey } from "@hiveio/dhive";
 import fetchAccount from "@/lib/hive/fetchAccount";
 import { encryptSecret } from "@/lib/userbase/encryption";
+import { keySatisfiesPostingAuthority } from "@/lib/cofrinhos/auth";
 
 const supabaseUrl =
   process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -205,11 +206,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const postingKeys = accountData.account.posting?.key_auths?.map(
-    (entry) => entry[0]
-  );
-
-  if (!postingKeys?.includes(publicKey)) {
+  if (!keySatisfiesPostingAuthority(accountData.account.posting, publicKey)) {
     return NextResponse.json(
       { error: "Posting key does not match account" },
       { status: 403 }

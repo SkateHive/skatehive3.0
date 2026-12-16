@@ -193,6 +193,18 @@ describe("clientIdentityMetadata", () => {
     );
   });
 
+  it("drops every signer_* key so a client cannot plant someone else's signer", () => {
+    assertDeepEqual(
+      clientIdentityMetadata({
+        signer_uuid: "victim",
+        signer_status: "approved",
+        signer_invalid_reason: "x",
+        display_name: "d",
+      }),
+      { display_name: "d" }
+    );
+  });
+
   it("turns anything that is not an object into {}", () => {
     assertDeepEqual(clientIdentityMetadata(null), {});
     assertDeepEqual(clientIdentityMetadata("x"), {});

@@ -276,6 +276,7 @@ export async function POST(request: NextRequest) {
 
   // Auto-link the Farcaster-verified wallets (Farcaster already verified them)
   const autoLinkedWallets: string[] = [];
+  const conflictingWallets: string[] = [];
 
   for (const walletAddress of verifiedWallets) {
     const normalizedWallet = walletAddress.toLowerCase();
@@ -293,20 +294,11 @@ export async function POST(request: NextRequest) {
       if (existingWallet[0].user_id === session.userId) {
         continue;
       }
-      // Wallet belongs to a different user — auto-merge that account into this one
-      const { error: mergeError } = await supabase!.rpc("userbase_merge_users", {
-        source_user_id: existingWallet[0].user_id,
-        target_user_id: session.userId,
-        actor_user_id: session.userId,
-        reason: "farcaster_wallet_conflict",
-        metadata: {
-          wallet: normalizedWallet,
-          farcaster_fid: externalId,
-        },
-      });
-      if (mergeError) {
-        console.warn(`Failed to merge wallet account for ${normalizedWallet}:`, mergeError);
-      }
+      // Wallet belongs to a different user. Never merge implicitly: the
+      // Farcaster verification proves the fid once controlled the wallet, not
+      // that this session owns the other account. The user can merge through
+      // /api/userbase/merge, which asks for the wallet's own signature.
+      conflictingWallets.push(normalizedWallet);
       continue;
     }
 
@@ -343,6 +335,7 @@ export async function POST(request: NextRequest) {
     identity: inserted,
     auto_linked_wallets: autoLinkedWallets,
     auto_linked_count: autoLinkedWallets.length,
+    conflicting_wallets: conflictingWallets,
   });
 }
 

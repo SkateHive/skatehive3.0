@@ -6,6 +6,7 @@ import { PublicKey, Signature, cryptoUtils } from "@hiveio/dhive";
 import fetchAccount from "@/lib/hive/fetchAccount";
 import { validateHiveUsernameFormat } from "@/lib/utils/hiveAccountUtils";
 import { checkIdentityProof, requestHost } from "@/lib/userbase/proofs";
+import { keySatisfiesPostingAuthority } from "@/lib/cofrinhos/auth";
 
 const supabaseUrl =
   process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -210,10 +211,7 @@ async function verifyHiveChallenge({
     };
   }
 
-  const postingKeys = accountData.account.posting?.key_auths?.map(
-    (entry) => entry[0]
-  );
-  if (!postingKeys?.includes(publicKey)) {
+  if (!keySatisfiesPostingAuthority(accountData.account.posting, publicKey)) {
     return {
       error: NextResponse.json(
         { error: "Public key not authorized for posting" },

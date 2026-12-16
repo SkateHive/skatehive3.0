@@ -106,7 +106,11 @@ export async function POST(request: NextRequest) {
     // Check if pending signer got approved
     const status = await getSignerStatus(signerUuid);
 
-    if (status?.status === "approved") {
+    // Neynar reports which fid approved the signer; it must be this identity's.
+    if (
+      status?.status === "approved" &&
+      String(status.fid ?? "") === String(identity.external_id ?? "")
+    ) {
       await supabase!
         .from("userbase_identities")
         .update({ metadata: { ...metadata, signer_status: "approved" } })
