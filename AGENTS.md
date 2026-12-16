@@ -17,7 +17,7 @@ This repository contains the **Skatehive 3.0** web application. It is a Next.js 
 
 ## Local setup
 
-1. Copy `.env.local.example` to `.env.local` and update values.
+1. Copy `.env.example` to `.env.local` and update values.
 2. Install dependencies:
    ```bash
    pnpm install

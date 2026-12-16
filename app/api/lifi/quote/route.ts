@@ -8,7 +8,9 @@ import { LIFI_API_URL, LIFI_NATIVE_TOKEN, LIFI_FEE_STATUS_HEADER, type LifiFeeSt
 // the portal for that integrator (SkateHive split 0x1c04…5F21). LI.FI keeps a
 // share of the integrator fee.
 const LIFI_API_KEY = process.env.LIFI_API_KEY || "";
-const LIFI_INTEGRATOR = process.env.LIFI_INTEGRATOR || "";
+// Public, not a secret: defaults to our integration-string so a missing env var
+// can no longer silently drop the fee. LIFI_INTEGRATOR still overrides it.
+const LIFI_INTEGRATOR = process.env.LIFI_INTEGRATOR || "gnars";
 const LIFI_FEE_SHARE = (Number(process.env.LIFI_FEE_BPS || "50") / 10000).toString();
 
 if (!LIFI_INTEGRATOR) {

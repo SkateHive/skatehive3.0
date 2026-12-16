@@ -292,7 +292,7 @@ Errors:
 
 - `app/api/bounty/announce-winner/route.ts` - API endpoint
 - `components/bounties/BountyRewarder.tsx` - Integration
-- `.env.local.example` - Environment template
+- `.env.example` - Environment template
 
 ---
 

@@ -9,7 +9,7 @@ Skatehive 3.0 is a Next.js application for the [Skatehive](https://www.skatehive
 
 ## Local Development
 
-1. Copy `.env.local.example` to `.env.local` and fill in the values for your environment.
+1. Copy `.env.example` to `.env.local` and fill in the values for your environment.
 2. Install dependencies with [pnpm](https://pnpm.io):
 
 ```bash
@@ -42,7 +42,7 @@ The app uses a centralized configuration system where sensible defaults are stor
 
 ### Minimal Setup
 
-For a basic local installation, copy `.env.local.example` to `.env.local` and set only the Hive posting key:
+For a basic local installation, copy `.env.example` to `.env.local` and set only the Hive posting key:
 
 ```bash
 HIVE_POSTING_KEY=your_hive_posting_key

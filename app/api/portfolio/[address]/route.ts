@@ -269,7 +269,7 @@ export async function GET(
     // Same sources as before (KeepKey NFTs, e.g. mainnet Gnars, plus Alchemy
     // Base); cached only when both answered.
     if (request.nextUrl.searchParams.get("only") === "nfts") {
-      if (!alchemyApiKey) console.warn('[Portfolio API] NEXT_PUBLIC_ALCHEMY_KEY not found in env');
+      if (!alchemyApiKey) console.warn('[Portfolio API] ALCHEMY_API_KEY not found in env');
       const [keepkey, baseNFTs, coingeckoEthPriceUsd] = await Promise.all([
         fetchKeepKeyPortfolio(address),
         alchemyApiKey ? fetchAlchemyNFTs(address, alchemyApiKey) : Promise.resolve(null),
