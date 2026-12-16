@@ -153,7 +153,9 @@ export function evmSignatureMatches(address: string, message: string, signature:
   }
 }
 
-const ALCHEMY_KEY = process.env.NEXT_PUBLIC_ALCHEMY_KEY || "";
+// Server-side: prefer the server-only key; the browser key is domain-restricted
+// and only kept as a fallback until ALCHEMY_API_KEY is set everywhere.
+const ALCHEMY_KEY = process.env.ALCHEMY_API_KEY || process.env.NEXT_PUBLIC_ALCHEMY_KEY || "";
 const makeBaseClient = () =>
   createPublicClient({
     chain: base,

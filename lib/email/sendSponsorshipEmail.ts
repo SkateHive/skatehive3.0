@@ -1,9 +1,9 @@
 'use server';
 
-import nodemailer from 'nodemailer';
+import { createTransport, fromAddress } from './transport';
 import { getSponsorshipEmailTemplate, getSponsorshipEmailText } from './sponsorshipTemplate';
 import { HiveAccountKeys } from '@/lib/hive/keyGeneration';
-import { APP_CONFIG, EMAIL_DEFAULTS } from '@/config/app.config';
+import { APP_CONFIG } from '@/config/app.config';
 
 /**
  * Sends sponsorship welcome email with Hive account keys
@@ -24,18 +24,7 @@ export async function sendSponsorshipEmail(
 ): Promise<boolean> {
   try {
     // Create transporter
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST || EMAIL_DEFAULTS.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT) || EMAIL_DEFAULTS.SMTP_PORT,
-      secure:
-        process.env.SMTP_SECURE
-          ? process.env.SMTP_SECURE === 'true'
-          : EMAIL_DEFAULTS.SMTP_SECURE,
-      auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS,
-      },
-    });
+    const transporter = createTransport();
 
     // Check if this is a partial backup (only posting key available)
     const isPartialBackup = keys.owner === 'NOT_STORED_CONTACT_SPONSOR';
@@ -129,7 +118,7 @@ export async function sendSponsorshipEmail(
 
     // Send email with attachments
     await transporter.sendMail({
-      from: process.env.EMAIL_USER || EMAIL_DEFAULTS.FROM_ADDRESS,
+      from: fromAddress(),
       to: recipientEmail,
       bcc: isBackup ? undefined : process.env.EMAIL_RECOVERYACC, // Only BCC on initial send
       subject,
@@ -175,18 +164,7 @@ export async function resendKeyBackup(
 ): Promise<boolean> {
   // Same as sendSponsorshipEmail but with different subject
   try {
-    const transporter = nodemailer.createTransport({
-      host: process.env.SMTP_HOST || EMAIL_DEFAULTS.SMTP_HOST,
-      port: Number(process.env.SMTP_PORT) || EMAIL_DEFAULTS.SMTP_PORT,
-      secure:
-        process.env.SMTP_SECURE
-          ? process.env.SMTP_SECURE === 'true'
-          : EMAIL_DEFAULTS.SMTP_SECURE,
-      auth: {
-        user: process.env.EMAIL_USER,
-        pass: process.env.EMAIL_PASS,
-      },
-    });
+    const transporter = createTransport();
 
     const html = getSponsorshipEmailTemplate(username, sponsorUsername, keys);
     const text = getSponsorshipEmailText(username, sponsorUsername, keys);
@@ -208,7 +186,7 @@ export async function resendKeyBackup(
     );
 
     await transporter.sendMail({
-      from: process.env.EMAIL_USER || EMAIL_DEFAULTS.FROM_ADDRESS,
+      from: fromAddress(),
       to: recipientEmail,
       subject: `🔑 Hive Key Backup - @${username}`,
       text,

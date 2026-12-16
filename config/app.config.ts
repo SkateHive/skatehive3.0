@@ -5,7 +5,7 @@
  * and don't need to be environment variables. These values are committed
  * to version control and shared across all environments.
  * 
- * For secrets and deployment-specific values, see .env.local.example
+ * For secrets and deployment-specific values, see .env.example
  */
 
 import { Address } from 'viem';
@@ -156,12 +156,6 @@ export const APP_CONFIG = {
            '6465a9e6cbe7a3cb53461864e01d3e8d';
   },
   
-  /** Coinbase OnchainKit API Key (from env) */
-  get ONCHAINKIT_API_KEY() {
-    return process.env.NEXT_PUBLIC_ONCHAINKIT_API_KEY;
-  },
-  
-
 
   /** Primary app origin (env override or fallback) */
   get ORIGIN() {
@@ -289,65 +283,4 @@ export const EXTERNAL_SERVICES = {
   /** Hive signer URL */
   HIVE_SIGNER_URL: 'https://hivesigner.com',
 
-  /** Signup signer service URL */
-  SIGNER_URL: 'https://minivlad.tail83ea3e.ts.net',
-
-  /** Signup signer token fallback (override via env) */
-  SIGNER_TOKEN: 'd1fa4884f3c12b49b922c96ad93413416e19a5dcde50499ee473c448622c54d9',
 } as const;
-
-
-// ============================================================================
-// HELPER FUNCTIONS
-// ============================================================================
-
-/**
- * Supabase configuration type
- */
-export interface SupabaseConfig {
-  url: string;
-  publicKey: string;
-}
-
-/**
- * Get Supabase configuration from environment variables.
- * Validates that required env vars are present and throws descriptive errors if not.
- * 
- * @throws Error if required environment variables are missing
- */
-export function getSupabaseConfig(): SupabaseConfig {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const publicKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLIC_KEY;
-
-  const missingVars: string[] = [];
-
-  if (!url) {
-    missingVars.push('NEXT_PUBLIC_SUPABASE_URL');
-  }
-  if (!publicKey) {
-    missingVars.push('NEXT_PUBLIC_SUPABASE_PUBLIC_KEY');
-  }
-
-  if (missingVars.length > 0) {
-    throw new Error(
-      `Missing required Supabase environment variables: ${missingVars.join(', ')}. ` +
-      `Please check your .env.local file. See .env.local.example for reference.`
-    );
-  }
-
-  return {
-    url: url!,
-    publicKey: publicKey!,
-  };
-}
-
-/**
- * Get Supabase configuration without throwing errors.
- * Returns undefined values for missing env vars - callers must handle absence.
- */
-export function getSupabaseConfigSafe() {
-  return {
-    url: process.env.NEXT_PUBLIC_SUPABASE_URL,
-    publicKey: process.env.NEXT_PUBLIC_SUPABASE_PUBLIC_KEY,
-  };
-}

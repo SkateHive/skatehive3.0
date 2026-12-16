@@ -3,8 +3,7 @@
 
 import { PrivateKey, KeyRole, Operation } from '@hiveio/dhive';
 import { Buffer } from 'buffer';
-import nodemailer from 'nodemailer';
-import { EMAIL_DEFAULTS } from '@/config/app.config';
+import { createTransport, fromAddress } from '@/lib/email/transport';
 import HiveClient from "./hiveclient";
 
 // import { DefaultRenderer } from "@hiveio/content-renderer";
@@ -17,19 +16,11 @@ export async function sendInvite(email: string, url: string): Promise<void> {
         throw new Error('Email environment variables (EMAIL_USER, EMAIL_PASS) must be set.');
     }
 
-    const transporter = nodemailer.createTransport({
-        host: process.env.SMTP_HOST || EMAIL_DEFAULTS.SMTP_HOST,
-        port: Number(process.env.SMTP_PORT || EMAIL_DEFAULTS.SMTP_PORT),
-        secure: process.env.SMTP_SECURE ? process.env.SMTP_SECURE === 'true' : EMAIL_DEFAULTS.SMTP_SECURE,
-        auth: {
-            user: process.env.EMAIL_USER,  // Your Gmail address
-            pass: process.env.EMAIL_PASS,  // App password or your Gmail password if "less secure apps" is enabled
-        },
-    });
+    const transporter = createTransport();
 
     // Email options
     const mailOptions = {
-        from: process.env.EMAIL_USER || EMAIL_DEFAULTS.FROM_ADDRESS, // Sender address
+        from: fromAddress(), // Sender address
         to: email, // Recipient address
         subject: 'Hive Invitation', // Subject link
         html: `<p>Click the following link to create your account:</p><a href="${url}">${url}</a>`, // Email body with reset link

@@ -1,7 +1,7 @@
 'use server'
-import nodemailer from 'nodemailer';
+import { createTransport, fromAddress } from '@/lib/email/transport';
 import { htmlToText } from 'html-to-text';
-import { APP_CONFIG, EMAIL_DEFAULTS } from '@/config/app.config';
+import { APP_CONFIG } from '@/config/app.config';
 import getSupportTemplate from './template';
 
 interface SupportRequest {
@@ -21,14 +21,7 @@ export default async function supportMailer(request: SupportRequest): Promise<bo
     throw new Error('Email environment variables (EMAIL_USER, EMAIL_PASS) must be set.');
   }
 
-  // Create transporter object using exact same config as server-functions sendInvite
-  const transporter = nodemailer.createTransport({
-    service: 'gmail',  // This automatically sets host, port, and security settings for Gmail
-    auth: {
-      user: process.env.EMAIL_USER,  // Your Gmail address
-      pass: process.env.EMAIL_PASS,  // Gmail App Password (generate from Google Account settings)
-    },
-  });
+  const transporter = createTransport();
 
   try {
     // Get HTML template and convert to plain text
@@ -40,8 +33,8 @@ export default async function supportMailer(request: SupportRequest): Promise<bo
 
     // Send to support team
     const info = await transporter.sendMail({
-      from: process.env.EMAIL_USER || EMAIL_DEFAULTS.FROM_ADDRESS,
-      to: process.env.EMAIL_RECOVERYACC || process.env.EMAIL_USER || EMAIL_DEFAULTS.FROM_ADDRESS, // Support team email (using recovery account)
+      from: fromAddress(),
+      to: process.env.EMAIL_RECOVERYACC || fromAddress(), // Support team email (using recovery account)
       replyTo: email, // Allow direct reply to user
       subject: `[SkateHive Support] ${subject}`,
       text,
@@ -59,7 +52,7 @@ export default async function supportMailer(request: SupportRequest): Promise<bo
       });
 
       await transporter.sendMail({
-        from: process.env.EMAIL_USER || EMAIL_DEFAULTS.FROM_ADDRESS,
+        from: fromAddress(),
         to: email,
         subject: 'SkateHive Support - We received your message',
         text: confirmationText,

@@ -24,7 +24,7 @@ Skatehive 3.0 is a Next.js application for the [Skatehive](https://www.skatehive
 
 ### Local Development Setup
 
-1.  **Environment:** Copy `.env.local.example` to `.env.local`. For a minimal setup, you only need to set `HIVE_POSTING_KEY`. Other defaults are in `config/app.config.ts`.
+1.  **Environment:** Copy `.env.example` to `.env.local`. For a minimal setup, you only need to set `HIVE_POSTING_KEY`. Other defaults are in `config/app.config.ts`.
 2.  **Dependencies:** Run `pnpm install`.
 3.  **Run Dev Server:** Run `pnpm dev`. The app will be available at `http://localhost:3000`.
 
