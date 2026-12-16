@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
+import { checkInternalAuth } from "@/lib/userbase/internalAuth";
 import { PrivateKey } from "@hiveio/dhive";
 import HiveClient from "@/lib/hive/hiveclient";
 import { validateHiveUsernameFormat } from "@/lib/utils/hiveAccountUtils";
@@ -19,10 +20,7 @@ const supabase =
     : null;
 
 function isAuthorized(request: NextRequest) {
-  const expected = process.env.USERBASE_INTERNAL_TOKEN;
-  if (!expected) return true;
-  const token = request.headers.get("x-userbase-token");
-  return token === expected;
+  return checkInternalAuth(request) === "ok";
 }
 
 async function notifyAlert(payload: Record<string, any>) {
@@ -54,7 +52,8 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}));
   const limit = Math.min(Math.max(Number(body?.limit) || 25, 1), 100);
   const maxAgeMinutes = Number(body?.max_age_minutes) || 0;
-  const cleanupDays = Number(body?.cleanup_days) || 30;
+  // Callers may keep failed rows longer, never shorter than 30 days.
+  const cleanupDays = Math.max(Number(body?.cleanup_days) || 30, 30);
 
   const defaultAuthor = process.env.DEFAULT_HIVE_POSTING_ACCOUNT;
   const defaultKey = process.env.DEFAULT_HIVE_POSTING_KEY;

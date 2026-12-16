@@ -193,8 +193,8 @@ Set up the following cron jobs:
 ### 2. Retry Failed Soft Posts/Votes
 ```bash
 # Run hourly
-0 * * * * curl -X POST https://your-domain.com/api/userbase/soft-posts/retry
-0 * * * * curl -X POST https://your-domain.com/api/userbase/soft-votes/retry
+0 * * * * curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://your-domain.com/api/userbase/soft-posts/retry
+0 * * * * curl -X POST -H "Authorization: Bearer $CRON_SECRET" https://your-domain.com/api/userbase/soft-votes/retry
 ```
 
 ## Rollback Procedure

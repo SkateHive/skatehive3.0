@@ -11,6 +11,7 @@
 import type { Signature as SignatureType } from "@hiveio/dhive";
 import { PublicKey, Signature, cryptoUtils } from "@hiveio/dhive";
 import fetchAccount from "@/lib/hive/fetchAccount";
+import { keySatisfiesPostingAuthority } from "@/lib/cofrinhos/auth";
 
 export { hashToken, resolveSessionUserId } from "@/lib/userbase/session";
 
@@ -54,9 +55,7 @@ export async function verifyHivePostingSignature(args: {
   } catch {
     return { ok: false, status: 404, error: "Hive account not found." };
   }
-  const postingKeys: string[] =
-    account.account.posting?.key_auths?.map((e: any) => e[0]) || [];
-  if (!postingKeys.includes(args.publicKey)) {
+  if (!keySatisfiesPostingAuthority(account.account.posting, args.publicKey)) {
     return {
       ok: false,
       status: 403,

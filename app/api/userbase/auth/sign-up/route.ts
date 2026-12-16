@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { emailSendLimited } from "@/lib/userbase/emailSendLimit";
+import { sanitizeRedirect } from "@/lib/userbase/sanitize";
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
 import { APP_CONFIG } from "@/config/app.config";
@@ -42,16 +44,6 @@ function getBaseUrl(request: NextRequest) {
   }
   const url = new URL(request.url);
   return `${url.protocol}//${url.host}`;
-}
-
-function sanitizeRedirect(value: string | null) {
-  if (!value) return "/";
-  if (!value.startsWith("/")) return "/";
-  if (value.startsWith("//")) return "/";
-  if (value.includes("\\")) return "/";
-  if (value.includes("://")) return "/";
-  if (value.includes("\n") || value.includes("\r")) return "/";
-  return value;
 }
 
 function getAvatarUrl(seed: string) {
@@ -98,6 +90,12 @@ export async function POST(request: NextRequest) {
     }
 
     const identifier = normalizeIdentifier(rawEmail);
+    if (await emailSendLimited(request, supabase, identifier)) {
+      return NextResponse.json(
+        { error: "Too many login emails. Try again in a few minutes." },
+        { status: 429 }
+      );
+    }
     const displayName = rawDisplayName.trim();
     const handle = normalizeHandle(
       typeof rawHandle === "string" ? rawHandle : null

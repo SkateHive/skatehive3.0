@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import crypto from "crypto";
+import { tokensMatch, internalAuthHeaders } from "@/lib/userbase/internalAuth";
 import { APP_CONFIG } from "@/config/app.config";
 import { syncHiveSpots } from "@/lib/spotmap/syncHive";
 
@@ -8,15 +8,6 @@ function getBaseUrl(request: NextRequest) {
   if (origin) return origin;
   const url = new URL(request.url);
   return `${url.protocol}//${url.host}`;
-}
-
-function tokensMatch(a: string, b: string): boolean {
-  // timingSafeEqual requires equal-length buffers. Comparing the sha256
-  // digests instead of the raw strings gives us both fixed length and
-  // constant-time equality.
-  const aHash = crypto.createHash("sha256").update(a).digest();
-  const bHash = crypto.createHash("sha256").update(b).digest();
-  return crypto.timingSafeEqual(aHash, bHash);
 }
 
 /**
@@ -73,7 +64,6 @@ export async function GET(request: NextRequest) {
     }
 
     const baseUrl = getBaseUrl(request);
-    const token = process.env.USERBASE_INTERNAL_TOKEN;
 
     const postRetryResponse = await fetch(
       new URL("/api/userbase/soft-posts/retry", baseUrl).toString(),
@@ -81,7 +71,7 @@ export async function GET(request: NextRequest) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(token ? { "x-userbase-token": token } : {}),
+          ...internalAuthHeaders(new URL("/api/userbase/soft-posts/retry", baseUrl).toString()),
         },
         body: JSON.stringify({ limit: 50, cleanup_days: 30 }),
       }
@@ -101,7 +91,7 @@ export async function GET(request: NextRequest) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(token ? { "x-userbase-token": token } : {}),
+          ...internalAuthHeaders(new URL("/api/userbase/soft-votes/retry", baseUrl).toString()),
         },
         body: JSON.stringify({ limit: 50, cleanup_days: 30 }),
       }
@@ -125,7 +115,7 @@ export async function GET(request: NextRequest) {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            ...(token ? { "x-userbase-token": token } : {}),
+            ...internalAuthHeaders(new URL("/api/userbase/hive/scheduled-posts/process", baseUrl).toString()),
           },
           body: JSON.stringify({ limit: 50 }),
         }

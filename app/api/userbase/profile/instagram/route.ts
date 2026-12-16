@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { escapeLike } from "@/lib/userbase/sanitize";
 import { createClient } from "@supabase/supabase-js";
 import crypto from "crypto";
 import { sanitize, resolveIgHandleForCaption } from "@/lib/instagram/resolveIgHandle";
@@ -130,7 +131,7 @@ export async function POST(request: NextRequest) {
     .from("userbase_identities")
     .select("user_id")
     .eq("type", "instagram")
-    .ilike("handle", handle)
+    .ilike("handle", escapeLike(handle))
     .neq("user_id", userId)
     .limit(1);
   if (existing && existing.length > 0) {

@@ -3,6 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 import { cookies } from "next/headers";
 import crypto from "crypto";
 import { checkHiveAccountExists, validateHiveUsernameFormat } from "@/lib/utils/hiveAccountUtils";
+import { redactIdentityRows } from "@/lib/userbase/identityMetadata";
+import { escapeLike } from "@/lib/userbase/sanitize";
 
 const supabaseUrl =
   process.env.SUPABASE_URL || process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -119,7 +121,7 @@ async function getUserByDisplayName(displayName: string) {
     .select(
       "id, handle, display_name, avatar_url, cover_url, bio, location, status, onboarding_step"
     )
-    .ilike("display_name", displayName)
+    .ilike("display_name", escapeLike(displayName))
     .limit(2);
   if (error) {
     throw error;
@@ -271,7 +273,7 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       user,
-      identities: identities || [],
+      identities: redactIdentityRows(identities || []),
       match: matchedBy,
     });
   } catch (error) {
@@ -305,7 +307,8 @@ export async function PATCH(request: NextRequest) {
       .from("userbase_sessions")
       .select("user_id, expires_at")
       .eq("refresh_token_hash", hashToken(refreshToken))
-      .single();
+      .is("revoked_at", null)
+      .maybeSingle();
 
     if (sessionError || !session) {
       return NextResponse.json({ error: "Invalid session" }, { status: 401 });
