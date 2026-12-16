@@ -8,12 +8,16 @@ import nodemailer from "nodemailer";
 import { EMAIL_DEFAULTS } from "@/config/app.config";
 
 export function createTransport() {
+  const secure = process.env.SMTP_SECURE
+    ? process.env.SMTP_SECURE === "true"
+    : EMAIL_DEFAULTS.SMTP_SECURE;
   return nodemailer.createTransport({
     host: process.env.SMTP_HOST || EMAIL_DEFAULTS.SMTP_HOST,
     port: parseInt(process.env.SMTP_PORT || String(EMAIL_DEFAULTS.SMTP_PORT), 10),
-    secure: process.env.SMTP_SECURE
-      ? process.env.SMTP_SECURE === "true"
-      : EMAIL_DEFAULTS.SMTP_SECURE,
+    secure,
+    // Without implicit TLS, refuse to authenticate unless STARTTLS succeeds,
+    // so a stripped STARTTLS can never expose EMAIL_PASS.
+    requireTLS: !secure,
     auth: {
       user: process.env.EMAIL_USER,
       pass: process.env.EMAIL_PASS,
