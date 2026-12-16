@@ -51,7 +51,8 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}));
   const limit = Math.min(Math.max(Number(body?.limit) || 25, 1), 100);
   const maxAgeMinutes = Number(body?.max_age_minutes) || 0;
-  const cleanupDays = Number(body?.cleanup_days) || 30;
+  // Callers may keep failed rows longer, never shorter than 30 days.
+  const cleanupDays = Math.max(Number(body?.cleanup_days) || 30, 30);
 
   const defaultAuthor = process.env.DEFAULT_HIVE_POSTING_ACCOUNT;
   const defaultKey = process.env.DEFAULT_HIVE_POSTING_KEY;

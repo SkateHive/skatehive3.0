@@ -31,8 +31,19 @@ export function checkInternalAuth(request: Request): InternalAuthResult {
   return "unauthorized";
 }
 
-/** Headers for calling another internal route from the server. */
-export function internalAuthHeaders(): Record<string, string> {
+/**
+ * Headers for calling another internal route from the server. Credentials are
+ * only attached for https or localhost targets, never over plain http.
+ */
+export function internalAuthHeaders(targetUrl: string): Record<string, string> {
+  let url: URL;
+  try {
+    url = new URL(targetUrl);
+  } catch {
+    return {};
+  }
+  const local = url.hostname === "localhost" || url.hostname === "127.0.0.1";
+  if (url.protocol !== "https:" && !local) return {};
   const internalToken = process.env.USERBASE_INTERNAL_TOKEN;
   if (internalToken) return { "x-userbase-token": internalToken };
   const cronSecret = process.env.CRON_SECRET;

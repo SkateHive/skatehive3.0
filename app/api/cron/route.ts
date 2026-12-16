@@ -71,7 +71,7 @@ export async function GET(request: NextRequest) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...internalAuthHeaders(),
+          ...internalAuthHeaders(new URL("/api/userbase/soft-posts/retry", baseUrl).toString()),
         },
         body: JSON.stringify({ limit: 50, cleanup_days: 30 }),
       }
@@ -91,7 +91,7 @@ export async function GET(request: NextRequest) {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...internalAuthHeaders(),
+          ...internalAuthHeaders(new URL("/api/userbase/soft-votes/retry", baseUrl).toString()),
         },
         body: JSON.stringify({ limit: 50, cleanup_days: 30 }),
       }
@@ -115,7 +115,7 @@ export async function GET(request: NextRequest) {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
-            ...internalAuthHeaders(),
+            ...internalAuthHeaders(new URL("/api/userbase/hive/scheduled-posts/process", baseUrl).toString()),
           },
           body: JSON.stringify({ limit: 50 }),
         }

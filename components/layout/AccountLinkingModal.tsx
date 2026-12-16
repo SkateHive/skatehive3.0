@@ -608,6 +608,21 @@ export default function AccountLinkingModal({
           description: `@${displayHandle} is now connected${autoLinkedCount > 0 ? ` + ${autoLinkedCount} verified wallet${autoLinkedCount !== 1 ? 's' : ''} auto-linked` : ''}`,
           duration: 4000,
         });
+
+        // Verified wallets that belong to another Skatehive account are no
+        // longer merged automatically: the wallet owner merges by linking it.
+        const conflicting: string[] = Array.isArray(data?.conflicting_wallets)
+          ? data.conflicting_wallets
+          : [];
+        if (conflicting.length > 0) {
+          toast({
+            status: "info",
+            title: "Some wallets are on another account",
+            description: `${conflicting.length} verified wallet${conflicting.length !== 1 ? "s are" : " is"} linked to another Skatehive account. To merge, connect ${conflicting.length !== 1 ? "them" : "it"} with your wallet in Settings.`,
+            duration: 8000,
+            isClosable: true,
+          });
+        }
       }
 
       bumpIdentitiesVersion();
