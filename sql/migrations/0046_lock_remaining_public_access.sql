@@ -15,11 +15,23 @@
 
 begin;
 
-alter table public.video_thumbnails enable row level security;
-revoke all on table public.video_thumbnails from anon, authenticated;
-
-alter table public."VoiceSession" enable row level security;
-revoke all on table public."VoiceSession" from anon, authenticated;
+-- Both tables are created outside this repo (skatehive-api and another app),
+-- so a database built only from these migrations may not have them. Lock each
+-- one when it exists and say so when it is skipped.
+do $$
+declare
+  t text;
+begin
+  foreach t in array array['public.video_thumbnails', 'public."VoiceSession"'] loop
+    if to_regclass(t) is null then
+      raise notice '0046: % not found, skipped', t;
+    else
+      execute format('alter table %s enable row level security', t);
+      execute format('revoke all on table %s from anon, authenticated', t);
+    end if;
+  end loop;
+end
+$$;
 
 revoke execute on function public.userbase_merge_users(uuid, uuid, uuid, text, jsonb)
   from public, anon, authenticated;
