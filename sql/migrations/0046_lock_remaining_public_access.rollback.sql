@@ -1,0 +1,3 @@
+-- 0046_lock_remaining_public_access.rollback.sql
+-- Intentionally empty: giving anon back write access to these tables or
+-- execute on these functions reopens the hole.
