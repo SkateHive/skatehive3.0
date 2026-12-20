@@ -27,6 +27,7 @@ const ReportModal = dynamic(() => import("@/components/report/ReportModal"), { s
 const AccountLinkingDetector = dynamic(() => import("@/components/layout/AccountLinkingDetector"), { ssr: false });
 const OnboardingDetector = dynamic(() => import("@/components/onboarding/OnboardingDetector"), { ssr: false });
 const CommunityToasts = dynamic(() => import("@/components/homepage/CommunityToasts"), { ssr: false });
+const MaintenanceNotice = dynamic(() => import("@/components/shared/MaintenanceNotice"), { ssr: false });
 const IOSAppBanner = dynamic(() => import("@/components/shared/IOSAppBanner"), { ssr: false });
 const HZCEasterEgg = dynamic(() => import("@/components/shared/HZCEasterEgg"), { ssr: false });
 const WindowDock = dynamic(() => import("@/components/shared/WindowDock"), { ssr: false });
@@ -224,6 +225,9 @@ function InnerLayout({
         onClose={closeReport}
         initialData={reportOptions}
       />
+
+      {/* One-off notice for the IPFS move; hides itself after 2026-12-21 */}
+      <MaintenanceNotice />
 
       {/* iOS App Store Banner - iPhone only */}
       <IOSAppBanner />
