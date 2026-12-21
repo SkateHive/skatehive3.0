@@ -1,0 +1,2 @@
+-- 0047 rollback: intentionally empty. To bring a table back, restore it from
+-- the pg backup taken before this migration (pg_restore -t <table>).
