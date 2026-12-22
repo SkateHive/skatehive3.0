@@ -63,6 +63,6 @@ async function callMe(host) {
       " - 'Cannot parse access token'  -> value is malformed / wrong type / has a pipe or whitespace.\n" +
       " - 'Session has expired'        -> token was valid but expired; re-issue a long-lived token.\n" +
       " - 200 on instagram.com only    -> correct host; check INSTAGRAM_BUSINESS_ACCOUNT_ID matches the returned id.\n" +
-      " - 200 on facebook.com only     -> wrong host: set INSTAGRAM_GRAPH_HOST=https://graph.facebook.com or use an IG Login token."
+      " - 200 on facebook.com only     -> FB Login token: it must start with EAA (the app picks graph.facebook.com for those)."
   );
 })();

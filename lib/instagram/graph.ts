@@ -9,10 +9,13 @@
  * status_code until FINISHED before publish_media will accept it.
  */
 
-// IG Login tokens (issued via "Configuração da API com login do Instagram") must
-// be sent to graph.instagram.com. FB Login Page tokens use graph.facebook.com.
-// The endpoint paths and parameters are identical; only the host differs.
-const GRAPH_API_BASE = process.env.INSTAGRAM_GRAPH_HOST || "https://graph.instagram.com";
+// IG Login tokens (issued via "Configuração da API com login do Instagram") start
+// with "IG" and must be sent to graph.instagram.com. FB Login Page tokens start
+// with "EAA" and use graph.facebook.com. The endpoint paths and parameters are
+// identical; only the host differs, so it follows from the token itself.
+function graphApiBase(accessToken: string): string {
+  return accessToken.startsWith("EAA") ? "https://graph.facebook.com" : "https://graph.instagram.com";
+}
 
 function getConfig() {
   const igUserId = process.env.INSTAGRAM_BUSINESS_ACCOUNT_ID;
@@ -50,7 +53,7 @@ async function graphFetch(
 ): Promise<{ ok: boolean; status: number; data: any }> {
   const cfg = getConfig();
   if (!cfg.ok) return { ok: false, status: 500, data: { error: { message: cfg.error } } };
-  const url = new URL(`${GRAPH_API_BASE}/${cfg.version}${path}`);
+  const url = new URL(`${graphApiBase(cfg.accessToken)}/${cfg.version}${path}`);
   if (init.searchParams) {
     for (const [k, v] of Object.entries(init.searchParams)) url.searchParams.set(k, v);
   }
