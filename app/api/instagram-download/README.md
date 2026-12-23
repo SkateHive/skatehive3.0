@@ -35,13 +35,11 @@ Download Instagram content and pin to IPFS.
 
 ## Server Fallback Chain
 
-### Production (Vercel)
-1. **Mac Mini M4** (Primary): `https://minivlad.tail83ea3e.ts.net/instagram/download`
-2. **Raspberry Pi** (Secondary): `https://vladsberry.tail83ea3e.ts.net/instagram/download`
+Same chain in every environment (production runs on Skatehive's OVH server; `dev.skatehive.app` on Vercel):
+1. **Mac Mini M4** (Primary): `https://transcode.skatehive.app/macmini/instagram/download` (public HTTPS ingress → private tunnel → Mac Mini)
+2. **Raspberry Pi** (Secondary): a private Tailscale (`*.ts.net`) hostname hardcoded in `route.ts`. It is not a public URL and is likely unreachable from the production server; treat it as legacy.
 
-### Development (Local)
-1. **Localhost** (Primary): `http://localhost:6666/download`
-2. **Raspberry Pi** (Secondary): `https://vladsberry.tail83ea3e.ts.net/instagram/download`
+The old `minivlad` Tailscale hostname is no longer used for the Mac Mini.
 
 **Timeout per server:** 2 minutes (120 seconds)
 
@@ -57,7 +55,7 @@ Download Instagram content and pin to IPFS.
   "url": "https://ipfs.skatehive.app/ipfs/bafybeig...",
   "filename": "Video_by_username-DOCCkdVj0Iy.mp4",
   "bytes": 6653670,
-  "server": "https://minivlad.tail83ea3e.ts.net/instagram/download"
+  "server": "https://transcode.skatehive.app/macmini/instagram/download"
 }
 ```
 
@@ -93,8 +91,8 @@ Download Instagram content and pin to IPFS.
   "error": "All servers failed",
   "details": "Last error: Server https://... timed out",
   "attemptedServers": [
-    "https://minivlad.tail83ea3e.ts.net/instagram/download",
-    "https://vladsberry.tail83ea3e.ts.net/instagram/download"
+    "https://transcode.skatehive.app/macmini/instagram/download",
+    "<raspberry-pi tailscale host>/instagram/download"
   ]
 }
 ```
@@ -166,7 +164,7 @@ Each server in the chain must:
 {
   "status": "ok",
   "cid": "bafybeig...",
-  "pinata_gateway": "https://ipfs.skatehive.app/ipfs/...",
+  "pinata_gateway": "https://ipfs.skatehive.app/ipfs/...",   // field name kept from Pinata; value is the Skatehive gateway
   "filename": "Video_by_username.mp4",
   "bytes": 123456
 }

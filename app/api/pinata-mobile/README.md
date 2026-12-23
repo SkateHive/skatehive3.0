@@ -4,7 +4,9 @@
 
 ## Overview
 
-Mobile-optimized endpoint for uploading files to IPFS via Pinata. Includes longer timeouts and mobile-specific metadata for app uploads.
+> **Infra note (Dec 2026):** "Pinata" in this route's name and env vars is historical. Uploads go to Skatehive's own Pinata-compatible pin service, pinsvc (`https://pin.skatehive.app`, set via `NEXT_PUBLIC_PINATA_API_URL`; the code falls back to `api.pinata.cloud` only if that is unset). `PINATA_JWT` holds a pinsvc client token, and files are served from `https://ipfs.skatehive.app`.
+
+Mobile-optimized endpoint for uploading files to IPFS via the Pinata-compatible pinning API. Includes longer timeouts and mobile-specific metadata for app uploads.
 
 ## Endpoint
 
@@ -166,8 +168,9 @@ console.log('📱 Mobile Pinata API request:', {
 
 **Environment Variables:**
 ```bash
-# Single JWT for authentication (get from Pinata dashboard > API Keys)
-PINATA_JWT=your_pinata_jwt_token
+# pinsvc client token (name kept from Pinata)
+PINATA_JWT=your_pinsvc_client_token
+NEXT_PUBLIC_PINATA_API_URL=https://pin.skatehive.app
 ```
 
 **IPFS Gateway:**
@@ -181,7 +184,7 @@ https://ipfs.skatehive.app/ipfs/{IpfsHash}
 
 | Feature | Desktop (`/api/pinata`) | Mobile (`/api/pinata-mobile`) |
 |---------|------------------------|------------------------------|
-| Max File Size | Unlimited (Vercel limits apply) | 135MB enforced |
+| Max File Size | Unlimited (host/proxy limits apply) | 135MB enforced |
 | Timeout | Default (~30s) | 10 minutes |
 | Metadata Prefix | Original filename | `mobile_` prefix |
 | Platform Tag | Auto-detected | Forced `"mobile"` |
@@ -347,12 +350,12 @@ const prefix = isMobile ? 'mobile_' : '';
 - **Solution:** Compress video client-side before upload
 
 ### Timeout After 10 Minutes
-- **Cause:** Very slow network or Pinata service degradation
+- **Cause:** Very slow network or pin service (pinsvc) degradation
 - **Solution:** Retry with exponential backoff
 
 ---
 
 **Status:** ✅ Active  
-**Dependencies:** Pinata Cloud API  
+**Dependencies:** Skatehive pin service (Pinata-compatible API at pin.skatehive.app)  
 **Last Validated:** December 5, 2025  
 **Optimization Priority:** 🔥 High (merge with desktop endpoint)

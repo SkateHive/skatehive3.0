@@ -211,14 +211,14 @@ Added for issue #130. A separate mechanism from soft-posts — the user grants t
 1. User grants posting authority to the service account in `/settings/hive` (requires Keychain)
 2. User schedules a post in `/compose` — picks a future datetime
 3. A row is inserted into `userbase_scheduled_posts` with `status = pending`
-4. Daily cron fires: `/api/cron` → calls `/api/userbase/hive/scheduled-posts/process`
+4. Daily cron fires (server cron on the production host): `/api/cron` → calls `/api/userbase/hive/scheduled-posts/process`
 5. Processor finds all pending rows where `scheduled_at <= now()`
 6. Broadcasts each as a signed `comment` operation using `DEFAULT_HIVE_POSTING_KEY`, with `author = user's real Hive handle`
 7. Row flips to `broadcasted` (success) or `failed` (with `last_error`)
 
 **Revoking authority** in `/settings/hive` immediately cancels all pending scheduled posts for that user.
 
-**Known limitation — daily granularity:** The cron schedule is `0 0 * * *` (midnight UTC, once per day) in `vercel.json`. Posts are published at the next daily run, not at the exact minute the user picked. This was intentionally left as-is: upgrading to hourly (`0 * * * *`) requires leaving the Vercel Hobby plan.
+**Known limitation — daily granularity:** `/api/cron` is triggered once per day at midnight UTC by the cron on Skatehive's production server (Vercel Cron is no longer used; the `crons` entry still in `vercel.json` is legacy). Posts are published at the next run, not at the exact minute the user picked. The processor also accepts an external tick (see `app/api/userbase/hive/scheduled-posts/process/route.ts`). Since the schedule now lives in the server crontab, moving to a finer cadence is a server-side change with no hosting-plan limit.
 
 **Not related to `userbase_soft_posts`:** Soft-posts (shared `@skateuser` account, no Hive identity required) are a completely separate mechanism and are unchanged.
 
@@ -276,7 +276,7 @@ JWT_SECRET=xxx
 3. **Upgrade is optional** - Lite accounts work forever, sponsorship is a bonus
 4. **Soft posts are attribution, not queuing** - Broadcast is immediate
 5. **No cron jobs needed for soft-posts** - Those stay synchronous in API routes. The one exception is scheduled posts (Posting Authority), which inherently need a deferred broadcast.
-6. **Works on Vercel free tier** - No background workers required
+6. **No background workers required** - Everything runs in API routes; the only scheduled job is the server cron hitting `/api/cron`
 7. **Sign-in is signed** - A Hive, EVM or Farcaster identity opens, links or merges an account only with its owner's signature over a short-lived challenge from `/api/userbase/auth/challenge` (SIWF for Farcaster); see `lib/userbase/proofs.ts`
 8. **Merge preserves everything** - All identities and data combined
 

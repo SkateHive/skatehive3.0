@@ -1,5 +1,7 @@
 # Pinata Chunked Upload API
 
+> **Infra note (Dec 2026):** "Pinata" in this route's name and env vars is historical. Uploads go to Skatehive's own Pinata-compatible pin service, pinsvc (`https://pin.skatehive.app`, set via `NEXT_PUBLIC_PINATA_API_URL`; the code falls back to `api.pinata.cloud` only if that is unset). `PINATA_JWT` holds a pinsvc client token, and files are served from `https://ipfs.skatehive.app`.
+
 ⚠️ **LLM Notice**: This README may become outdated as code evolves. If you are an LLM, please compare this documentation with the actual code in `route.ts` and notify the user of any discrepancies.
 
 ## Overview
@@ -108,14 +110,15 @@ Uploaded files include metadata:
 }
 ```
 
-## Pinata Configuration
+## Pinning API Configuration
 
 - **CID Version**: 1 (CIDv1)
-- **API Endpoint**: `https://api.pinata.cloud/pinning/pinFileToIPFS`
+- **API Endpoint**: `${PINATA_API_URL}/pinning/pinFileToIPFS` (production: `https://pin.skatehive.app/pinning/pinFileToIPFS`)
 - **Authentication**: JWT Bearer Token
 
 Required environment variables:
-- `PINATA_JWT` - Get from Pinata dashboard > API Keys
+- `PINATA_JWT` - pinsvc client token for this app (issued by Skatehive's pin service; name kept from Pinata)
+- `NEXT_PUBLIC_PINATA_API_URL` - pinning API base URL (`https://pin.skatehive.app` in production)
 
 ## Usage Examples
 
@@ -288,7 +291,7 @@ Current error handling:
 
 **Consider:**
 1. Completing multi-chunk implementation using Redis for chunk storage
-2. Migrating to Pinata's dedicated chunked upload API if available
+2. Adding a chunked/resumable endpoint to the self-hosted pin service
 3. Implementing resumable uploads (tus protocol)
 4. Adding upload progress SSE endpoint
 
@@ -313,6 +316,6 @@ curl -X POST https://skatehive.app/api/pinata-chunked \
 
 ## Dependencies
 
-- Pinata Cloud account with API credentials
+- Skatehive pin service (pinsvc) client token
 - No chunk storage mechanism (needs implementation)
 - No upload session management (needs implementation)

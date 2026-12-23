@@ -13,7 +13,8 @@ This repository contains the **Skatehive 3.0** web application. It is a Next.js 
 - **Wagmi** and **Viem** for Ethereum connectivity
 - **Aioha** for Hive authentication and wallet support
 - TypeScript is enabled via `tsconfig.json`.
-- The project deploys on **Vercel** using the default Next.js build.
+- Production (`skatehive.app`, `www`) runs on Skatehive's own OVH server (Docker + nginx with CDN-style caching), built from `main`. Deploys are manual: merge to `main`, then run the server's install script (see `DEPLOYMENT.md`). Vercel no longer serves production; only `dev.skatehive.app` (and preview builds) still deploy on Vercel.
+- Scheduled jobs run from the server's cron (`/api/cron` daily at 00:00 UTC), not Vercel Cron.
 
 ## Local setup
 
@@ -355,7 +356,7 @@ const { data: ethPrice } = useQuery<number>({
 
 `lib/utils/ipfsUpload.ts` provides `uploadToIpfsSmart()`:
 - Unified upload function for images and videos
-- Auto-routes files >4MB directly to Pinata for reliability
+- Auto-routes files >4MB directly to the pinning API for reliability. The pinning API is Skatehive's own Pinata-compatible pin service (`https://pin.skatehive.app`, backed by a self-hosted IPFS/Kubo node) — the `PINATA_*` env var names are kept but point at it. Files are served from `https://ipfs.skatehive.app`.
 - Returns `{ url, cid }` on success
 - Used by post composer, bounty claims, and profile uploads
 

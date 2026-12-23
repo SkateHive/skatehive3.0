@@ -47,7 +47,7 @@ DEFAULT_HIVE_POSTING_KEY=5K...your_posting_key_here
 3. Go to Permissions → Posting Key
 4. Copy the **private** posting key (starts with `5K`)
 
-**Note:** These variables are already configured in Vercel production!
+**Note:** These variables are already configured in production (server env file `/opt/web/<app>/app.env` on the Skatehive server).
 
 ### 2. Test Locally
 
@@ -225,16 +225,18 @@ Errors:
 
 ## 🚀 Production Deployment
 
-### Vercel
+### Skatehive server (production)
 
-1. Add env var in Vercel dashboard:
+Production no longer deploys on Vercel (only `dev.skatehive.app` does).
+
+1. Add the env var to the app's env file on the server (`/opt/web/<app>/app.env`, root-only):
    ```
    DEFAULT_HIVE_POSTING_KEY=5K...
    ```
 
-2. Redeploy:
+2. Redeploy on the server:
    ```bash
-   vercel --prod
+   sudo /home/ubuntu/kit13/server/install-web.sh site
    ```
 
 3. Test with real bounty (low value first!)
@@ -246,7 +248,7 @@ Errors:
 **⚠️ IMPORTANT:**
 
 - **Never commit** `DEFAULT_HIVE_POSTING_KEY` to git
-- Store only in `.env.local` (gitignored) and Vercel
+- Store only in `.env.local` (gitignored) and the server env file (plus Vercel env for `dev.skatehive.app` if needed there)
 - Use **posting key** only (not active/owner keys)
 - Rotate key if compromised
 

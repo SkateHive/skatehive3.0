@@ -30,7 +30,9 @@ Complete documentation for all SkateHive 3.0 API endpoints.
   - **Use Case:** Monitor cookie status and server health
 
 ### IPFS / Pinata
-- **[Pinata API (Desktop)](./pinata/README.md)** - Upload files to IPFS via Pinata
+> Route names keep "pinata", but uploads now go to Skatehive's own Pinata-compatible pin service (`https://pin.skatehive.app`, set via `NEXT_PUBLIC_PINATA_API_URL`) and are served from `https://ipfs.skatehive.app`. Pinata itself is no longer used.
+
+- **[Pinata API (Desktop)](./pinata/README.md)** - Upload files to IPFS via the pinning API
   - **Status:** ✅ Active
   - **Endpoint:** `POST /api/pinata`
   - **Use Case:** Desktop file uploads
@@ -50,7 +52,7 @@ Complete documentation for all SkateHive 3.0 API endpoints.
 - **Pinata Metadata** - Fetch IPFS file metadata
   - **Status:** ✅ Active
   - **Endpoint:** `GET /api/pinata/metadata/[hash]`
-  - **Use Case:** Retrieve file info from Pinata
+  - **Use Case:** Retrieve file info from the pinning API (`data/pinList`)
 
 - **Upload Metadata** - Upload JSON metadata to IPFS
   - **Status:** ✅ Active
@@ -155,7 +157,7 @@ Complete documentation for all SkateHive 3.0 API endpoints.
   - **Use Case:** Cron-based retry + cleanup for queued/failed soft votes
   - **Notes:** Set `USERBASE_ALERT_WEBHOOK_URL` to receive failure alerts
 
-- **Cron Runner** - Vercel cron entrypoint
+- **Cron Runner** - Cron entrypoint (called daily at 00:00 UTC by the production server's crontab; Vercel Cron is no longer used)
   - **Endpoint:** `GET /api/cron`
   - **Use Case:** Triggers soft-post + soft-vote retry/cleanup
 
@@ -325,15 +327,15 @@ All signup endpoints are ✅ **Active** and production-ready.
 ## 🔗 External Dependencies
 
 ### Services
-- ✅ **Pinata** (IPFS) - Active
-- ✅ **Tailscale URLs** (Instagram/Video) - Active (private network)
+- ✅ **Skatehive IPFS** (pinsvc at `pin.skatehive.app` + gateway `ipfs.skatehive.app`, Pinata-compatible API) - Active. Pinata replaced Dec 2026
+- ✅ **Video transcoders** (`transcode.skatehive.app`) - Active. Order: OVH (primary) → Mac Mini (`/macmini/video/*`) → Oracle (`/oracle/*`, slow last resort)
+- ⚠️ **Tailscale URLs** (Raspberry Pi Instagram fallback) - Still referenced in code; not a public URL
 - ✅ **Pioneers.dev** (Portfolio) - Active
 - ✅ **SkateHive API** (Skatespots) - Active
-- ✅ **Render** (Video transcoder fallback) - Active
 - ✅ **Supabase** (Database) - Active
 
 ### Infrastructure
-- **Vercel** - Hosting platform
+- **Skatehive OVH server** - Production hosting for skatehive.app and api.skatehive.app (Docker + nginx). `dev.skatehive.app` remains on Vercel
 - **Hive Blockchain** - Content source
 - **SMTP Server** - Email delivery
 - **Farcaster** - Social notifications

@@ -95,7 +95,7 @@ Userbase tables are prefixed with `userbase_` to avoid conflicts with the VIP si
 Add these variables to `.env.local` as needed:
 
 - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLIC_KEY`, `SUPABASE_SERVICE_ROLE_KEY` – Supabase integration
-- `PINATA_JWT` – JWT token for Pinata/IPFS uploads (get from Pinata dashboard > API Keys)
+- `PINATA_JWT`, `NEXT_PUBLIC_PINATA_API_URL` – IPFS uploads. Production pins to Skatehive's own Pinata-compatible pin service (`https://pin.skatehive.app`); the token is a per-client key from that service. The names are kept from the Pinata days; Pinata itself is no longer used. Files are served from `https://ipfs.skatehive.app`.
 - `GIPHY_API_KEY` – GIF search in the composer
 - `EMAIL_USER`, `EMAIL_PASS`, `EMAIL_RECOVERYACC` – email settings for invites
 - `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`, `NEXT_PUBLIC_ALCHEMY_KEY`, `ETHERSCAN_API_KEY` – Web3 features
@@ -153,4 +153,4 @@ For more details on the translation system, see `AGENTS.md` → "Translation sys
 
 ## Deployment
 
-The app is designed for [Vercel](https://vercel.com). After setting up the environment variables in your Vercel project, deploy with the standard Next.js build process.
+Production (`skatehive.app`) runs on Skatehive's own OVH server (Docker + nginx), built from `main`; deploys are a manual step on the server after merging, and scheduled jobs run from the server's cron. `dev.skatehive.app` still deploys on [Vercel](https://vercel.com). Any host that runs the standard Next.js build (`pnpm build && pnpm start`) works. See [DEPLOYMENT.md](DEPLOYMENT.md).
