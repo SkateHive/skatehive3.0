@@ -2,24 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { downloadLimiter, getClientIP } from '@/lib/utils/rate-limiter';
 import { APP_CONFIG } from '@/config/app.config';
 
-// Environment-aware Instagram server configuration
-const getInstagramServers = () => {
-  const isVercel = process.env.VERCEL === '1';
-
-  if (isVercel) {
-    // Vercel production - prioritize Mac Mini M4, then Pi
-    return [
-      'https://transcode.skatehive.app/macmini/instagram/download',         // Mac Mini M4 (primary)
-      'https://vladsberry.tail83ea3e.ts.net/instagram/download'   // Raspberry Pi (secondary)
-    ];
-  } else {
-    // Other production - prioritize Mac Mini M4, then Pi
-    return [
-      'https://transcode.skatehive.app/macmini/instagram/download',         // Mac Mini M4 (primary)
-      'https://vladsberry.tail83ea3e.ts.net/instagram/download'   // Raspberry Pi (secondary)
-    ];
-  }
-};
+// Instagram downloader servers, tried in order. The Mac Mini is reached through
+// the transcode.skatehive.app ingress; the old Raspberry Pi Tailscale host is gone.
+const getInstagramServers = () => [
+  'https://transcode.skatehive.app/macmini/instagram/download', // Mac Mini M4
+];
 
 const INSTAGRAM_SERVERS = getInstagramServers();
 

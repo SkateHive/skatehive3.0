@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { PINATA_API_URL, isPinataCloud } from '@/lib/pinata/api';
 
 /**
  * GET /api/pinata/analytics
@@ -14,6 +15,14 @@ import { NextRequest, NextResponse } from 'next/server';
  * If no creator is specified, returns the top files account-wide.
  */
 export async function GET(request: NextRequest) {
+    // Gateway analytics are a Pinata v3 feature. On the self-hosted pinning
+    // service PINATA_JWT is our own token: never send it to api.pinata.cloud.
+    if (!isPinataCloud()) {
+        return NextResponse.json(
+            { error: 'Gateway analytics are not available on the self-hosted pinning service' },
+            { status: 501 }
+        );
+    }
     const pinataJwt = process.env.PINATA_JWT;
     if (!pinataJwt) {
         return NextResponse.json({ error: 'Pinata not configured' }, { status: 500 });
@@ -30,7 +39,7 @@ export async function GET(request: NextRequest) {
         let cidsToQuery: string[] | null = null;
 
         if (creator) {
-            const pinListUrl = new URL('https://api.pinata.cloud/data/pinList');
+            const pinListUrl = new URL(`${PINATA_API_URL}/data/pinList`);
             pinListUrl.searchParams.set('metadata[keyvalues]', JSON.stringify({
                 creator: { value: creator, op: 'eq' },
             }));

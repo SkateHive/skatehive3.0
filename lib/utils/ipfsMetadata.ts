@@ -84,7 +84,6 @@ export function getIpfsGatewayUrls(url: string): string[] {
     return [
         `https://magic.decentralized-content.com/ipfs/${hash}`, // Decentralized-content IPFS gateway
         `https://ipfs.io/ipfs/${hash}`,           // Public IPFS gateway (most reliable)
-        `https://cloudflare-ipfs.com/ipfs/${hash}`, // Cloudflare IPFS gateway
         `https://gateway.pinata.cloud/ipfs/${hash}`, // Pinata public gateway
         `https://${APP_CONFIG.IPFS_GATEWAY}/ipfs/${hash}`,   // SkateHive gateway (as fallback)
     ];

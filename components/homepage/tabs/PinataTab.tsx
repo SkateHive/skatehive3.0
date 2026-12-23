@@ -151,7 +151,7 @@ export const PinataTab = ({
                                                 variant="ghost"
                                                 leftIcon={<FaExternalLinkAlt />}
                                                 as="a"
-                                                href={`https://gateway.pinata.cloud/ipfs/${cid}`}
+                                                href={`https://${APP_CONFIG.IPFS_GATEWAY}/ipfs/${cid}`}
                                                 target="_blank"
                                             >
                                                 Open
@@ -294,7 +294,7 @@ export const PinataTab = ({
                                             {isImage && (
                                                 <Box mt={2}>
                                                     <Image
-                                                        src={`https://gateway.pinata.cloud/ipfs/${cid}`}
+                                                        src={`https://${APP_CONFIG.IPFS_GATEWAY}/ipfs/${cid}`}
                                                         alt="IPFS Preview"
                                                         maxH="150px"
                                                         borderRadius="sm"

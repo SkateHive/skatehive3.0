@@ -1,17 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 
-// Allow up to 5 minutes for large transcoding responses on Vercel Pro+
+// Allow up to 5 minutes for large transcoding responses
 export const maxDuration = 300;
 
 // ---------------------------------------------------------------------------
 // SSRF protection — only proxy requests to known transcoding hosts.
 // ---------------------------------------------------------------------------
 
-const ALLOWED_HOSTS = [
-  "transcode.skatehive.app",
-  "minivlad.tail83ea3e.ts.net",
-  "vladsberry.tail83ea3e.ts.net",
-];
+// Every transcoder (OVH, Mac Mini, Oracle) is behind this one public host.
+const ALLOWED_HOSTS = ["transcode.skatehive.app"];
 
 function isAllowedUrl(raw: string): boolean {
   try {

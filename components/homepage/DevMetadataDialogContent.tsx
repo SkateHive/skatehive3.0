@@ -258,7 +258,7 @@ export default function DevMetadataDialogContent({
                 // Fallback to gateway HEAD request
             }
 
-            const response = await fetch(`https://gateway.pinata.cloud/ipfs/${cid}`, {
+            const response = await fetch(`https://${APP_CONFIG.IPFS_GATEWAY}/ipfs/${cid}`, {
                 method: "HEAD",
             });
 
