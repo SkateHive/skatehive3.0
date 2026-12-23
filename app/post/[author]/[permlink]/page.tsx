@@ -1,3 +1,4 @@
+import { toOwnIpfsGateway } from "@/lib/utils/ipfsGateway";
 import { hasPrivateContent } from "@/lib/hive/privatePostPreview";
 import { LOCKED_IMAGE } from "@/lib/hive/privatePost";
 import PostPage from "@/components/blog/PostPage";
@@ -165,8 +166,9 @@ async function probeIpfsContentType(url: string): Promise<string | null> {
  * we return immediately. For extensionless IPFS URLs we do a HEAD
  * request to check Content-Type.
  */
-async function extractFirstVideoUrl(body: string): Promise<string | null> {
-  if (!body) return null;
+async function extractFirstVideoUrl(rawBody: string): Promise<string | null> {
+  if (!rawBody) return null;
+  const body = toOwnIpfsGateway(rawBody);
 
   // 1. Direct video links with extension: ![desc](url.mp4)
   const mdVideo = body.match(
@@ -380,6 +382,7 @@ export async function generateMetadata({
     } else if (imageUrls[0]) {
       bannerImage = imageUrls[0];
     }
+    bannerImage = toOwnIpfsGateway(bannerImage);
 
     // Always point OG images to the canonical domain. Previously this
     // used a `headers()`-derived host so preview deploys could serve
@@ -532,6 +535,7 @@ export default async function PostPageRoute({
     else if (parsedMetadata?.image?.[0]) bannerImage = parsedMetadata.image[0];
     else if (parsedMetadata?.images?.[0])
       bannerImage = parsedMetadata.images[0];
+    bannerImage = toOwnIpfsGateway(bannerImage);
 
     const postUrl = `${DOMAIN_URL}/post/${cleanedAuthor}/${decodedPermlink}`;
     const publishedIso = post.created

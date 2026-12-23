@@ -549,7 +549,6 @@ function VimeoLite({ id }: { id: string }) {
  */
 const IPFS_FALLBACK_GATEWAYS = [
   "ipfs.skatehive.app",
-  "gateway.pinata.cloud",
   "ipfs.io",
 ];
 
