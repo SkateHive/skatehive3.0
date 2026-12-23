@@ -52,6 +52,10 @@ if (typeof globalThis.localStorage === "undefined" || typeof globalThis.localSto
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+    // Self-contained server in .next/standalone for the Docker image on the
+    // production server (copy .next/static and public/ next to it).
+    output: 'standalone',
+
     // Production optimizations
     compress: true,
     poweredByHeader: false,
