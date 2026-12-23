@@ -17,7 +17,7 @@ import React, {
 import { FiMaximize, FiMinimize, FiVolume2, FiVolumeX } from "react-icons/fi";
 import { LuPause, LuPlay, LuRotateCw } from "react-icons/lu";
 import { useInView } from "react-intersection-observer";
-import LogoMatrix from "../graphics/LogoMatrix";
+import DitherVideoLoader from "../graphics/DitherVideoLoader";
 import { getVideoThumbnail } from "@/lib/utils/ipfsMetadata";
 
 type RendererProps = {
@@ -42,7 +42,7 @@ type RendererProps = {
    *  native Skatehive content. Same chip styling as the third-party
    *  click-to-play wrappers in VideoEmbed. */
   provenance?: string;
-  /** Set to false to suppress the LogoMatrix loader overlay shown while
+  /** Set to false to suppress the dither loader overlay shown while
    *  the video is buffering. Useful when the caller has already provided
    *  a strong loading affordance — e.g. 3Speak always supplies a poster,
    *  so the matrix on top of it is visual noise. Default: true (kept on
@@ -79,10 +79,6 @@ interface VideoControlsProps {
   videoRef: RefObject<HTMLVideoElement>;
   showProgressBar: boolean;
 }
-
-// Memoized LoadingComponent to prevent unnecessary re-renders
-const MemoizedLoadingComponent = React.memo(LogoMatrix);
-MemoizedLoadingComponent.displayName = "MemoizedLoadingComponent";
 
 // Extract VideoControls to a separate component to prevent unnecessary re-renders
 const VideoControls = React.memo(
@@ -509,6 +505,16 @@ const VideoRenderer = ({ src, fallbackSrcs = [], skipThumbnailLoad, disableAutop
     }
   }, [volume]);
 
+  // Buffered fraction for the loader, read straight from the element each
+  // frame (no React state, no re-renders).
+  const getBuffered = useCallback(() => {
+    const video = videoRef.current;
+    if (!video || video.buffered.length === 0) return 0;
+    const duration = video.duration;
+    if (!Number.isFinite(duration) || duration <= 0) return 0;
+    return video.buffered.end(video.buffered.length - 1) / duration;
+  }, []);
+
   const handleLoadedData = useCallback(() => {
     setIsVideoLoaded(true);
     setHasError(false);
@@ -801,20 +807,7 @@ const VideoRenderer = ({ src, fallbackSrcs = [], skipThumbnailLoad, disableAutop
           style={VIDEO_STYLE}
         />
         {!isVideoLoaded && !hasError && showLoadingMatrix && (
-          <Box
-            position="absolute"
-            top={0}
-            left={0}
-            width="100%"
-            height="100%"
-            zIndex={3}
-            display="flex"
-            alignItems="center"
-            justifyContent="center"
-            overflow="hidden"
-          >
-            <MemoizedLoadingComponent />
-          </Box>
+          <DitherVideoLoader hasPoster={!!poster} getBuffered={getBuffered} />
         )}
         {provenance && (
           <span
