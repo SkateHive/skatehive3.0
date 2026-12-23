@@ -1,3 +1,4 @@
+import { toOwnIpfsGateway } from "@/lib/utils/ipfsGateway";
 import { Discussion } from "@hiveio/dhive";
 import { fetchComments } from "@/lib/hive/fetchComments";
 import { filterAutoComments } from "./postUtils";
@@ -25,7 +26,7 @@ export async function fetchFilteredReplies(author: string, permlink: string): Pr
 
 export const separateContent = (body: string) => {
     // First remove the last URL if it's at the end of the content
-    const cleanedBody = removeLastUrlFromContent(body);
+    const cleanedBody = removeLastUrlFromContent(toOwnIpfsGateway(body));
     
     const textParts: string[] = [];
     const mediaParts: string[] = [];

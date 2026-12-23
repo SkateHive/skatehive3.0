@@ -1,3 +1,4 @@
+import { toOwnIpfsGateway } from "@/lib/utils/ipfsGateway";
 import { getOgPost } from "@/lib/hive/ogPost";
 import { parseJsonMetadata } from "@/lib/hive/metadata-utils";
 import { ImageResponse } from "next/og";
@@ -55,7 +56,7 @@ function getRenderableImageUrl(value: unknown): string | null {
   if (typeof value !== "string") return null;
 
   try {
-    const url = new URL(value.trim());
+    const url = new URL(toOwnIpfsGateway(value.trim()));
     if (url.protocol !== "https:" && url.protocol !== "http:") return null;
     if (url.href.length > 2048) return null;
 

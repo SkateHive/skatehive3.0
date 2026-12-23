@@ -1,3 +1,4 @@
+import { toOwnIpfsGateway } from "@/lib/utils/ipfsGateway";
 import { DefaultRenderer } from "@hiveio/content-renderer";
 import DOMPurify from "isomorphic-dompurify";
 import { LRUCache } from "@/lib/utils/LRUCache";
@@ -145,7 +146,8 @@ export function processMediaContent(content: string): string {
         return cached;
     }
 
-    let processedContent = content;
+    // Old Pinata gateway links point at files that now live on our own node.
+    let processedContent = toOwnIpfsGateway(content);
     // Remove Schema.org VideoObject wrapper div and meta tags from legacy posts
     // This wrapper causes visual issues and is now handled by JSON-LD in the page head
     processedContent = processedContent.replace(
