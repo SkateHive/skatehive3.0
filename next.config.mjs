@@ -287,10 +287,13 @@ const nextConfig = {
         ];
     },
     async headers() {
-        // Block search engine indexing on non-production deployments
-        // (dev.skatehive.app, preview branches, etc.) to avoid duplicate content
-        const isProduction = process.env.VERCEL_ENV === 'production';
-        const noIndexHeaders = !isProduction ? [
+        // Block search engine indexing on Vercel preview and development
+        // deployments (dev.skatehive.app, preview branches) to avoid duplicate
+        // content. Production runs on our own server, where VERCEL_ENV is unset,
+        // so only a Vercel non-production build gets the header.
+        const vercelEnv = process.env.VERCEL_ENV;
+        const isNonProduction = Boolean(vercelEnv) && vercelEnv !== 'production';
+        const noIndexHeaders = isNonProduction ? [
             {
                 key: 'X-Robots-Tag',
                 value: 'noindex, nofollow',
