@@ -271,7 +271,7 @@ JWT_SECRET=random_string_at_least_32_chars
 **Critical:**
 - `ENCRYPTION_KEY` must never change or all encrypted keys become unrecoverable
 - `DEFAULT_HIVE_POSTING_KEY` must have enough RC for all lite account operations
-- On Vercel free tier, no cron jobs needed (everything happens in API routes)
+- No cron jobs needed for the userbase core (everything happens in API routes). The only scheduled job is scheduled posts, triggered daily by the production server's cron via `/api/cron` (Vercel Cron is no longer used)
 
 ---
 
@@ -489,7 +489,8 @@ The system does NOT require cron jobs or background workers:
 - Lite account posts broadcast immediately
 - Sponsorships processed via user-triggered API calls
 - Everything happens in synchronous API routes
-- Works perfectly on Vercel free tier
+- Runs on any plain Next.js host (production is Skatehive's own server; `dev.skatehive.app` is on Vercel)
+- Exception added later: scheduled posts (Posting Authority) are processed by the daily server cron hitting `/api/cron`
 
 ### Soft Tables Are Not Queues
 

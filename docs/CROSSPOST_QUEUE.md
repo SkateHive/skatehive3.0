@@ -200,8 +200,10 @@ reviewer, which is how you tell them apart later.
 > released when the switch flips — they stay queued, nobody approves them, and
 > their authors are never told. Approve or reject what's in the queue first.
 
-> **Vercel needs a redeploy** for an environment variable change to take
-> effect. Backing out is "change the variable and redeploy", not instant — but
+> **Production needs a redeploy** for an environment variable change to take
+> effect: edit `/opt/web/<app>/app.env` on the Skatehive server and re-run its
+> install script (Vercel only hosts `dev.skatehive.app` now). Backing out is
+> "change the variable and redeploy", not instant — but
 > it beats a code revert, which would strand whatever is already queued.
 
 ## Environment

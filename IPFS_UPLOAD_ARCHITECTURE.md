@@ -1,6 +1,8 @@
 # Skatehive — IPFS & Image Upload Architecture
 
-> Reference for agents and developers. Covers every upload path, display optimization strategy, and Pinata feature integrations.
+> Reference for agents and developers. Covers every upload path, display optimization strategy, and the Pinata-era feature integrations.
+>
+> **Current infra (Dec 2026):** Skatehive no longer uses Pinata. Uploads go to Skatehive's own IPFS (Kubo) node through **pinsvc**, a Pinata-compatible pinning API at `https://pin.skatehive.app` (same endpoints: `pinFileToIPFS`, `pinJSONToIPFS`, `data/pinList`, `users/generateApiKey`). Files are served from the self-hosted gateway `https://ipfs.skatehive.app`. The full Pinata archive (25,387 files) was copied over. Each client (webapp, skatehive-api, transcoder, ytipfs-worker, Mac Mini) has its own pinsvc token, revocable individually. Code and env var names still say "Pinata" (`/api/pinata*`, `lib/pinata/`, `PINATA_JWT`, `NEXT_PUBLIC_PINATA_API_URL`) because the API is compatible — they now point at pinsvc. Video transcoded by the OVH server and the Mac Mini (video-worker, ytipfs-worker) is also pinned through pinsvc; the Oracle worker (last-resort transcoder) still pins to Pinata until it is migrated. Pinata-only v3 features below (groups, hot swaps, gateway analytics, webhooks) still call `api.pinata.cloud` in code and are legacy until pinsvc supports them.
 
 ---
 
@@ -9,12 +11,12 @@
 1. [Storage Backends Overview](#1-storage-backends-overview)
 2. [Pinata / IPFS Upload Paths](#2-pinata--ipfs-upload-paths)
 3. [Hive Image Service Upload](#3-hive-image-service-upload)
-4. [Pinata Groups](#4-pinata-groups)
+4. [Pinata Groups (legacy)](#4-pinata-groups-legacy)
 5. [Keyvalue Metadata Standard](#5-keyvalue-metadata-standard)
 6. [Image Display Optimization](#6-image-display-optimization)
-7. [Pinata Hot Swaps (Profile Picture Versioning)](#7-pinata-hot-swaps-profile-picture-versioning)
-8. [Gateway Analytics](#8-gateway-analytics)
-9. [Webhooks (Enterprise Only)](#9-webhooks-enterprise-only)
+7. [Pinata Hot Swaps (Profile Picture Versioning) — legacy](#7-pinata-hot-swaps-profile-picture-versioning--legacy)
+8. [Gateway Analytics — legacy](#8-gateway-analytics--legacy)
+9. [Webhooks (Enterprise Only) — legacy](#9-webhooks-enterprise-only--legacy)
 10. [Environment Variables](#10-environment-variables)
 11. [Decision Guide: Which Backend to Use?](#11-decision-guide-which-backend-to-use)
 
@@ -24,42 +26,46 @@
 
 | Backend | Used For | Max Size | Permanent? | Public? |
 |---|---|---|---|---|
-| **Pinata / IPFS** | Videos, post images, thumbnails, all compose content | 150 MB | ✅ Forever | ✅ Yes |
+| **IPFS (pinsvc → own Kubo node)** | Videos, post images, thumbnails, all compose content | 150 MB | ✅ Forever | ✅ Yes |
 | **Hive Images** (`images.hive.blog`) | Profile avatars, cover photos | 15 MB | ⚠️ Centralized | ✅ Yes |
 
 **Key principle:** IPFS is preferred for content permanence. Hive Images is used for profile pictures because it requires a Hive cryptographic signature (anti-spam), but all post content goes to IPFS.
 
-**Gateway:** All IPFS content is served through `ipfs.skatehive.app` (custom Pinata gateway, configured via `NEXT_PUBLIC_IPFS_GATEWAY`).
+**Gateway:** All IPFS content is served through `ipfs.skatehive.app` (Skatehive's self-hosted gateway — formerly a Pinata dedicated gateway — configured via `NEXT_PUBLIC_IPFS_GATEWAY`).
+
+**Pinning API:** `NEXT_PUBLIC_PINATA_API_URL=https://pin.skatehive.app` (pinsvc). `lib/pinata/api.ts` still defaults to `https://api.pinata.cloud` when the variable is unset, so production must set it.
 
 ---
 
 ## 2. Pinata / IPFS Upload Paths
 
-There are three upload paths, all ultimately landing on Pinata's API. They are selected automatically based on file size.
+There are three upload paths, all ultimately landing on the Pinata-compatible pinning API (`PINATA_API_URL`, i.e. pinsvc at `pin.skatehive.app`). They are selected automatically based on file size.
 
 ### Path A — Server Proxy (`/api/pinata`)
 
 For files **≤ 4 MB**.
 
 ```
-Client → POST /api/pinata → Pinata API → returns IpfsHash
+Client → POST /api/pinata → pinsvc (Pinata-compatible API) → returns IpfsHash
 ```
 
-- Edge Runtime (no Vercel body size limit)
+- Edge Runtime (the 4 MB split dates from Vercel's serverless body limit; production now runs on Skatehive's own server)
 - Rate limited per IP
 - Adds `source`, `creator`, `fileType`, `groupId` server-side
 - File: `app/api/pinata/route.ts`
 
-### Path B — Direct JWT Upload (client → Pinata)
+### Path B — Direct JWT Upload (client → pinsvc)
 
 For files **> 4 MB**, or when Path A returns 413.
 
 ```
 Client → GET /api/pinata/signed-url → get temp JWT
-Client → POST https://api.pinata.cloud/pinning/pinFileToIPFS (with temp JWT)
+Client → POST ${NEXT_PUBLIC_PINATA_API_URL}/pinning/pinFileToIPFS (with temp JWT)
+         (production: https://pin.skatehive.app/pinning/pinFileToIPFS)
 ```
 
-- Bypasses Vercel entirely — no 4.5 MB body limit
+- Bypasses the app server entirely — no request body limit on the Next.js side
+- On pinsvc, `signed-url` also passes the logged-in Hive `creator`, which pinsvc stamps on the upload's keyvalues (overriding what the browser sends)
 - Progress tracking via XHR `upload.progress` events
 - Temp JWT is single-use, 30-minute expiry
 - Client sets the metadata/keyvalues directly
@@ -71,7 +77,7 @@ Used by the markdown editor and image compressor hook.
 
 ```
 Client → if ≤ 4MB: POST /api/pinata
-         if > 4MB: GET /api/pinata/signed-url → POST Pinata directly
+         if > 4MB: GET /api/pinata/signed-url → POST pinsvc directly
 ```
 
 - File: `lib/markdown/composeUtils.ts` — `uploadToIpfs(blob, fileName)`
@@ -169,7 +175,9 @@ const url = optimizeAvatarUrl("xvlad", "sm"); // → images.hive.blog/u/xvlad/av
 
 ---
 
-## 4. Pinata Groups
+## 4. Pinata Groups (legacy)
+
+> Pinata-only feature. `scripts/setup-pinata-groups.ts` calls `api.pinata.cloud` directly. With uploads on pinsvc, group IDs only matter if pinsvc honors `pinataOptions.groupId`; treat this section as legacy.
 
 Files are automatically assigned to groups at upload time based on MIME type.
 
@@ -185,7 +193,7 @@ Files are automatically assigned to groups at upload time based on MIME type.
 npx tsx scripts/setup-pinata-groups.ts
 ```
 
-This creates the three groups in Pinata and prints the group IDs. Copy them to `.env.local` and Vercel dashboard.
+This creates the three groups in Pinata and prints the group IDs. Copy them to `.env.local` and to the production env file on the server (`/opt/web/<app>/app.env`) — not the Vercel dashboard.
 
 ### How groups are assigned
 
@@ -233,9 +241,9 @@ Every IPFS upload must include these keyvalues for searchability and attribution
 const res = await fetch(`/api/pinata/metadata/${cid}`);
 // { name, keyvalues, cid, size, createdAt }
 
-// Via Pinata API directly (server-side)
+// Via the pinning API directly (server-side) — pinsvc implements data/pinList
 const res = await fetch(
-  `https://api.pinata.cloud/data/pinList?metadata[keyvalues]=${JSON.stringify({
+  `${PINATA_API_URL}/data/pinList?metadata[keyvalues]=${JSON.stringify({
     creator: { value: "xvlad", op: "eq" },
   })}&pageLimit=100`,
   { headers: { Authorization: `Bearer ${PINATA_JWT}` } }
@@ -248,9 +256,11 @@ const res = await fetch(
 
 All image URLs go through `optimizeImageUrl()` before being rendered. The strategy differs by source.
 
-### IPFS images → Pinata `img-*` query params
+### IPFS images → `img-*` query params
 
-IPFS images are served from `ipfs.skatehive.app` with Pinata's native edge optimization. **Do not route IPFS images through the Hive proxy** — it was a known bug (now fixed) that caused double-proxying.
+> These `img-*` params are Pinata's gateway image optimization. Since `ipfs.skatehive.app` is now self-hosted, check whether the new gateway honors them before relying on resizing; `img-onerror=redirect` was meant to fall back to the original file.
+
+IPFS images are served from `ipfs.skatehive.app` (originally with Pinata's native edge optimization). **Do not route IPFS images through the Hive proxy** — it was a known bug (now fixed) that caused double-proxying.
 
 ```typescript
 // lib/utils/imageOptimize.ts
@@ -269,7 +279,7 @@ optimizeImageUrl(ipfsUrl, 64, 64)
 // → https://ipfs.skatehive.app/ipfs/{CID}?img-width=64&img-height=64&img-fit=cover&img-format=webp&img-quality=75&img-onerror=redirect
 ```
 
-**Pinata `img-*` param reference:**
+**`img-*` param reference (Pinata gateway semantics):**
 
 | Param | Effect | Used values |
 |---|---|---|
@@ -317,7 +327,9 @@ Use this only when you explicitly want the raw file (e.g., for video `src`, down
 
 ---
 
-## 7. Pinata Hot Swaps (Profile Picture Versioning)
+## 7. Pinata Hot Swaps (Profile Picture Versioning) — legacy
+
+> Pinata-only feature. `lib/pinata/hotswap.ts` calls `https://api.pinata.cloud/v3/ipfs/swap`, and swaps only took effect on the Pinata dedicated gateway. Now that `ipfs.skatehive.app` is self-hosted, hot swaps do not apply there until an equivalent exists on the Skatehive gateway.
 
 Hot Swaps let you redirect one CID to another on `ipfs.skatehive.app` without changing any stored URLs. Perfect for profile picture updates — all existing Hive posts that reference the old CID continue to work on other IPFS gateways, but the Skatehive gateway transparently serves the new version.
 
@@ -354,7 +366,9 @@ const history = await getSwapHistory("Qm...");
 
 ---
 
-## 8. Gateway Analytics
+## 8. Gateway Analytics — legacy
+
+> Pinata-only. `app/api/pinata/analytics/route.ts` calls `api.pinata.cloud` (`data/pinList` and `v3/ipfs/gateway_analytics_top_usage`) and reflects the old Pinata gateway, not traffic on the self-hosted `ipfs.skatehive.app`.
 
 ```
 GET /api/pinata/analytics
@@ -400,7 +414,9 @@ const res = await fetch('/api/pinata/analytics?days=7&by=bandwidth&limit=20');
 
 ---
 
-## 9. Webhooks (Enterprise Only)
+## 9. Webhooks (Enterprise Only) — legacy
+
+> Pinata-only and never activated. Not applicable to pinsvc.
 
 The webhook endpoint exists at `POST /api/pinata/webhook` but requires a Pinata Enterprise plan to activate.
 
@@ -421,16 +437,17 @@ The handler verifies Svix HMAC signatures and logs events. Extend the `file.pinn
 ## 10. Environment Variables
 
 ```bash
-# Required
-PINATA_JWT=                    # Pinata API key (keep secret, server-only)
+# Required (names kept from Pinata; values point at Skatehive's pinsvc)
+PINATA_JWT=                    # pinsvc client token (keep secret, server-only)
+NEXT_PUBLIC_PINATA_API_URL=    # Pinning API base URL: https://pin.skatehive.app (code default is still api.pinata.cloud)
 NEXT_PUBLIC_IPFS_GATEWAY=      # Gateway host, default: ipfs.skatehive.app
 
-# Pinata groups (created via: npx tsx scripts/setup-pinata-groups.ts)
+# Pinata groups (legacy, Pinata-only) (created via: npx tsx scripts/setup-pinata-groups.ts)
 PINATA_GROUP_VIDEOS=           # UUID of skatehive-videos group
 PINATA_GROUP_IMAGES=           # UUID of skatehive-images group
 PINATA_GROUP_AVATARS=          # UUID of skatehive-avatars group
 
-# Pinata webhooks (Enterprise plan required)
+# Pinata webhooks (legacy, Enterprise plan required)
 PINATA_WEBHOOK_SECRET=         # Svix signing secret from Pinata dashboard
 
 # Hive Images (for profile picture uploads)
@@ -448,14 +465,14 @@ New content to upload?
 │              Reason: Hive requires auth signature for these; 15MB is enough
 │
 └── Is it video / post image / any other content?
-    └── YES → IPFS / Pinata
+    └── YES → IPFS (pinsvc → Skatehive IPFS node)
                ├── Need progress tracking? → uploadToIpfsSmart()
                ├── Simple image in markdown editor? → uploadToIpfs() from composeUtils
                └── Video file? → uploadToIPFS() from videoUpload (wraps uploadToIpfsSmart)
 
 Displaying an image?
 ├── Is it from ipfs.skatehive.app or any /ipfs/ URL?
-│   └── YES → optimizeImageUrl(src, w, h)  ← uses Pinata img-* params
+│   └── YES → optimizeImageUrl(src, w, h)  ← uses img-* params (Pinata semantics; verify on self-hosted gateway)
 │              DO NOT route through images.hive.blog (causes double-proxy)
 │
 ├── Is it a Hive avatar?
@@ -465,8 +482,8 @@ Displaying an image?
     └── YES → optimizeImageUrl(src, w, h)  ← routes through images.hive.blog proxy
 
 Updating a profile picture?
-└── Upload new image to IPFS → swapCid({ originalCid, newCid })
-    Existing links stay valid on all IPFS gateways, skatehive.app serves the new version
+└── Upload new image to IPFS → swapCid({ originalCid, newCid })  (legacy: Pinata hot swaps, see §7)
+    Existing links stay valid on all IPFS gateways; the swap only worked on the old Pinata-hosted gateway
 ```
 
 ---
@@ -475,6 +492,7 @@ Updating a profile picture?
 
 | File | Role |
 |---|---|
+| `lib/pinata/api.ts` | `PINATA_API_URL` (pinsvc base URL from `NEXT_PUBLIC_PINATA_API_URL`), `IS_PINATA_CLOUD` |
 | `lib/pinata/groups.ts` | Group ID constants, `groupIdForMimeType()` helper |
 | `lib/pinata/hotswap.ts` | `swapCid`, `getSwapHistory`, `removeSwap` server actions |
 | `lib/utils/ipfsUpload.ts` | `uploadToIpfsSmart` — main upload entry point |
@@ -485,7 +503,7 @@ Updating a profile picture?
 | `app/api/pinata/route.ts` | Proxy for ≤4MB files |
 | `app/api/pinata/signed-url/route.ts` | Issues temp JWT for direct large uploads |
 | `app/api/pinata/analytics/route.ts` | Gateway analytics endpoint |
-| `app/api/pinata/webhook/route.ts` | Pinata webhook receiver (Enterprise) |
+| `app/api/pinata/webhook/route.ts` | Pinata webhook receiver (Enterprise, legacy) |
 | `app/api/pinata/metadata/[hash]/route.ts` | Fetch a file's keyvalue metadata by CID |
 | `app/api/upload-image/route.ts` | Fallback proxy for Hive Images uploads |
 | `scripts/setup-pinata-groups.ts` | One-time script to create Pinata groups |

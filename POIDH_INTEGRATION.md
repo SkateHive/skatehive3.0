@@ -42,7 +42,7 @@ All core POIDH features are now integrated natively — create, contribute, clai
 ## Phase 4: Submit Claim / Proof
 
 - [x] **`createClaim` in `usePoidhWrite`** — Wraps `useWriteContract` for `createClaim(bountyId, name, description, uri)`
-- [ ] **IPFS upload for proof** — Upload image/video proof to IPFS (Pinata/web3.storage), get URI for claim
+- [ ] **IPFS upload for proof** — Upload image/video proof to IPFS (Skatehive pin service via `uploadToIpfsSmart`), get URI for claim
 - [x] **Claim composer UI** — Inline form in `PoidhBountyDetail.tsx`: title, description, proof URL input
 - [x] **Replace "Submit on POIDH" button** — Native "SUBMIT PROOF" button with inline form
 - [ ] **Show user's existing claims** — Highlight if connected wallet already submitted a claim on this bounty

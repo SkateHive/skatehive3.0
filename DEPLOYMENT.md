@@ -55,10 +55,16 @@ NEXT_PUBLIC_ALCHEMY_KEY=              # From https://alchemy.com
 NEXT_PUBLIC_ONCHAINKIT_API_KEY=       # From Coinbase
 ```
 
-#### 6. File Storage (Pinata/IPFS)
+#### 6. File Storage (IPFS)
+Skatehive pins to its own IPFS (Kubo) node through a Pinata-compatible pin
+service at `https://pin.skatehive.app` and serves files from the gateway
+`https://ipfs.skatehive.app`. Pinata itself is no longer used for uploads or
+the gateway; the `PINATA_*` variable names are kept because the API is
+compatible.
 ```bash
-PINATA_JWT=                    # From https://pinata.cloud
-NEXT_PUBLIC_IPFS_GATEWAY=      # Your IPFS gateway domain
+PINATA_JWT=                    # Per-client token issued by the Skatehive pin service (not a pinata.cloud key)
+NEXT_PUBLIC_PINATA_API_URL=https://pin.skatehive.app   # Pinata-compatible pinning API base URL
+NEXT_PUBLIC_IPFS_GATEWAY=ipfs.skatehive.app            # IPFS gateway domain
 ```
 
 #### 7. Farcaster Integration
@@ -129,15 +135,26 @@ pnpm start
 
 ## Deployment Platforms
 
-### Vercel (Recommended)
+### Skatehive production (current setup)
 
-1. Connect your GitHub repository to Vercel
-2. Configure environment variables in Vercel dashboard
-3. Set build command: `pnpm build`
-4. Set start command: `pnpm start`
-5. Deploy
+`skatehive.app` (and `www`) runs on Skatehive's own OVH server: the app is
+built into a Docker image from GitHub and served behind nginx with CDN-style
+caching. `api.skatehive.app` (the separate skatehive-api repo) runs on the same
+server. Vercel no longer serves these domains and there is no automatic Vercel
+deploy for them.
 
-### Self-Hosted
+To deploy:
+1. Merge to `main`
+2. On the server, run `sudo /home/ubuntu/kit13/server/install-web.sh site`
+   (`... install-web.sh api` for api.skatehive.app). It pulls from GitHub and
+   rebuilds the container.
+
+Production env vars live on the server in `/opt/web/<app>/app.env` (root, mode
+600) — not in the Vercel dashboard.
+
+`dev.skatehive.app` and preview builds still deploy on Vercel.
+
+### Self-Hosted (generic)
 
 1. Set up a server with Node.js 18+
 2. Clone repository
@@ -182,7 +199,12 @@ pnpm start
 
 ## Cron Jobs
 
-Set up the following cron jobs:
+In Skatehive production these run from the server's crontab (Vercel Cron is
+off; the `crons` entry still in `vercel.json` is legacy):
+- `skatehive.app/api/cron` — daily at 00:00 UTC (scheduled posts, etc.)
+- `api.skatehive.app/api/cron/highest-paid` — every 30 minutes
+
+For a self-hosted install, set up the following cron jobs:
 
 ### 1. Process Pending Sponsorships
 ```bash
@@ -201,10 +223,11 @@ Set up the following cron jobs:
 
 If you need to rollback to a previous version:
 
-### Vercel
-1. Go to Deployments tab
-2. Find the previous successful deployment
-3. Click "Promote to Production"
+### Skatehive production (OVH server)
+1. Revert the bad change on `main` (or point the deploy at the previous commit)
+2. Re-run `sudo /home/ubuntu/kit13/server/install-web.sh site` on the server
+
+(Vercel "Promote to Production" only applies to `dev.skatehive.app` now.)
 
 ### Self-Hosted
 1. Stop the current process: `pm2 stop skatehive`
@@ -237,7 +260,7 @@ If you need to rollback to a previous version:
 ### Recommended Tools
 
 - **Error Tracking**: Sentry
-- **Performance**: Vercel Analytics or New Relic
+- **Performance**: New Relic (or nginx/container metrics on the server)
 - **Uptime**: UptimeRobot or Pingdom
 - **Logs**: Logtail or Papertrail
 - **Database**: Supabase built-in monitoring

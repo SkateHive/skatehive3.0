@@ -4,7 +4,9 @@
 
 ## Overview
 
-Retrieves metadata for IPFS files pinned to Pinata by their hash. Includes in-memory caching with 15-minute TTL and CORS support for cross-origin requests.
+> **Infra note (Dec 2026):** "Pinata" in this route's name and env vars is historical. Uploads go to Skatehive's own Pinata-compatible pin service, pinsvc (`https://pin.skatehive.app`, set via `NEXT_PUBLIC_PINATA_API_URL`; the code falls back to `api.pinata.cloud` only if that is unset). `PINATA_JWT` holds a pinsvc client token, and files are served from `https://ipfs.skatehive.app`.
+
+Retrieves metadata for IPFS files pinned through the pinning API (pinsvc; formerly Pinata) by their hash. Includes in-memory caching with 15-minute TTL and CORS support for cross-origin requests.
 
 **Status**: ✅ Active (Production)  
 **Method**: `GET`  
@@ -197,11 +199,12 @@ Allows use from:
 - Browser extensions
 - Third-party services
 
-## Pinata API
+## Pinning API
 
-Uses Pinata's legacy `pinList` API:
+Uses the Pinata-compatible `pinList` API, which pinsvc implements:
 ```
-GET https://api.pinata.cloud/data/pinList?hashContains={hash}
+GET ${PINATA_API_URL}/data/pinList?hashContains={hash}
+# production: https://pin.skatehive.app/data/pinList?hashContains={hash}
 ```
 
 **Authentication:**
@@ -291,7 +294,7 @@ curl -I https://skatehive.app/api/pinata/metadata/bafybeigdyrzt...
 
 ## Dependencies
 
-- Pinata Cloud account with API credentials
+- Skatehive pin service (pinsvc) client token in `PINATA_JWT`
 - No additional npm packages
 - Native fetch API with AbortController
 

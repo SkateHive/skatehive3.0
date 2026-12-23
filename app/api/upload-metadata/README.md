@@ -4,7 +4,9 @@
 
 ## Overview
 
-Uploads JSON metadata to IPFS via Pinata. Designed for token/coin metadata storage but can be used for any JSON data. Returns IPFS hash and URI for blockchain references.
+> **Infra note (Dec 2026):** "Pinata" in this route's name and env vars is historical. Uploads go to Skatehive's own Pinata-compatible pin service, pinsvc (`https://pin.skatehive.app`, set via `NEXT_PUBLIC_PINATA_API_URL`; the code falls back to `api.pinata.cloud` only if that is unset). `PINATA_JWT` holds a pinsvc client token, and files are served from `https://ipfs.skatehive.app`.
+
+Uploads JSON metadata to IPFS via the Pinata-compatible pinning API (pinsvc). Designed for token/coin metadata storage but can be used for any JSON data. Returns IPFS hash and URI for blockchain references.
 
 **Status**: ✅ Active (Production)  
 **Method**: `POST`  
@@ -100,14 +102,15 @@ The endpoint automatically adds Pinata metadata:
 }
 ```
 
-## Pinata Configuration
+## Pinning API Configuration
 
 - **CID Version**: 1 (CIDv1)
-- **API Endpoint**: `https://api.pinata.cloud/pinning/pinJSONToIPFS`
+- **API Endpoint**: `${PINATA_API_URL}/pinning/pinJSONToIPFS` (production: `https://pin.skatehive.app/pinning/pinJSONToIPFS`)
 - **Authentication**: JWT Bearer Token
 
 Required environment variable:
-- `PINATA_JWT` - Get from Pinata dashboard > API Keys
+- `PINATA_JWT` - pinsvc client token for this app (issued by Skatehive's pin service; name kept from Pinata)
+- `NEXT_PUBLIC_PINATA_API_URL` - pinning API base URL (`https://pin.skatehive.app` in production)
 
 ## Token Metadata Standards
 
@@ -295,21 +298,20 @@ ipfs://{CIDv1}
 ```
 
 Access via:
-- **IPFS Gateway**: `https://gateway.pinata.cloud/ipfs/{hash}`
+- **Skatehive IPFS Gateway**: `https://ipfs.skatehive.app/ipfs/{hash}`
 - **Local IPFS**: `http://127.0.0.1:8080/ipfs/{hash}`
-- **Cloudflare**: `https://cloudflare-ipfs.com/ipfs/{hash}`
+- **Any public IPFS gateway**, e.g. `https://ipfs.io/ipfs/{hash}`
 
 ## Pinning Persistence
 
-Files pinned to Pinata are:
+Files pinned on Skatehive's IPFS node (via pinsvc) are:
 - ✅ Permanently available (unless unpinned)
-- ✅ Backed up across multiple nodes
 - ✅ Available via global IPFS network
 - ✅ Accessible via HTTP gateways
 
-To unpin (admin operation):
+To unpin (admin operation; Pinata-style endpoint — confirm pinsvc implements it):
 ```javascript
-await fetch(`https://api.pinata.cloud/pinning/unpin/${hash}`, {
+await fetch(`${PINATA_API_URL}/pinning/unpin/${hash}`, {
   method: 'DELETE',
   headers: {
     'Authorization': `Bearer ${process.env.PINATA_JWT}`
@@ -322,7 +324,7 @@ await fetch(`https://api.pinata.cloud/pinning/unpin/${hash}`, {
 The endpoint provides detailed error messages:
 - Missing credentials → Server configuration error
 - Invalid metadata → Validation error with details
-- Pinata failure → HTTP status and error text included
+- Pinning API (pinsvc) failure → HTTP status and error text included
 - Network timeout → Generic upload failure
 
 **Recommendation**: Implement retry logic for network failures.
@@ -330,9 +332,9 @@ The endpoint provides detailed error messages:
 ## Performance Considerations
 
 - **JSON Size**: Larger JSON = longer upload time
-- **Pinata Limits**: Check Pinata plan limits
+- **Pin service limits**: Self-hosted; bounded by the pin service and node disk, not a plan
 - **No Caching**: Each request uploads to IPFS
-- **Synchronous**: Blocks until Pinata confirms
+- **Synchronous**: Blocks until pinsvc confirms
 
 **Optimization:**
 1. Compress JSON before upload (gzip)
@@ -348,7 +350,7 @@ The endpoint provides detailed error messages:
 
 ## Dependencies
 
-- Pinata Cloud account with API credentials
+- Skatehive pin service (pinsvc) client token in `PINATA_JWT`
 - No additional npm packages required
 - Uses native `fetch` API
 

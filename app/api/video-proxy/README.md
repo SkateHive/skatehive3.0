@@ -22,7 +22,7 @@ Proxy GET requests to video transcoding services.
 GET /api/video-proxy?endpoint=/healthz
 
 # Using full URL
-GET /api/video-proxy?url=https://146-235-239-243.sslip.io/healthz
+GET /api/video-proxy?url=https://transcode.skatehive.app/healthz
 ```
 
 **Response:**
@@ -84,6 +84,7 @@ When using `endpoint` parameter without `url`, requests proxy to:
 ```
 https://transcode.skatehive.app
 ```
+(the OVH transcoder, primary). Browser video uploads should go directly to the transcoder hosts, not through this proxy.
 
 ## Error Handling
 
@@ -136,8 +137,12 @@ https://transcode.skatehive.app
 
 ## Related Services
 
-- Oracle Transcoder (Primary): `https://transcode.skatehive.app`
-- Mac Mini M4 Transcoder (Secondary): `https://minivlad.tail83ea3e.ts.net/video`
+All transcoders sit behind one public host (order: OVH → Mac Mini → Oracle):
+- OVH Transcoder (Primary): `https://transcode.skatehive.app`
+- Mac Mini M4 Transcoder (Secondary): `https://transcode.skatehive.app/macmini/video`
+- Oracle Transcoder (Tertiary, slow): `https://transcode.skatehive.app/oracle`
+
+The old `*.ts.net` (Tailscale) hostnames are not public URLs; the ones still in the route's `ALLOWED_HOSTS` are legacy.
 
 ---
 

@@ -6,6 +6,8 @@
 
 System-wide health monitoring endpoint that checks all critical Skatehive services including Instagram downloaders, video transcoding nodes, and the signup signer service.
 
+`route.ts` is a thin proxy: it forwards to `api.skatehive.app/api/status` (the skatehive-api service, which owns the service list and the health checks) so both endpoints never drift. The service list below reflects that upstream registry; the transcoder list is mirrored in `config/transcode.config.ts`.
+
 ## Endpoint
 
 ### GET /api/status
@@ -23,11 +25,11 @@ Returns comprehensive health status for all services.
   },
   "services": [
     {
-      "id": "transcode-oracle",
-      "name": "Oracle (Primary)",
+      "id": "transcode-ovh",
+      "name": "OVH (Primary)",
       "category": "Video Transcoding",
-      "description": "Oracle (Primary) video transcoding node",
-      "healthUrl": "https://146-235-239-243.sslip.io/healthz",
+      "description": "OVH (Primary) video transcoding node",
+      "healthUrl": "https://transcode.skatehive.app/healthz",
       "priority": 1,
       "isHealthy": true,
       "responseTime": 562,
@@ -61,9 +63,13 @@ Returns comprehensive health status for all services.
 - **Signup Signer** - Hive account manager with auth and RC monitoring
 
 ### Video Transcoding
-- **Oracle (Primary)** - Priority 1
-- **Mac Mini M4 (Secondary)** - Priority 2
-- **Raspberry Pi (Tertiary)** - Priority 3
+All on the public host `transcode.skatehive.app`:
+- **OVH (Primary)** - Priority 1 — `transcode.skatehive.app/*` (the OVH server)
+- **Mac Mini M4 (Secondary)** - Priority 2 — `transcode.skatehive.app/macmini/video/*` (via the Oracle ingress and a private tunnel)
+- **Oracle (Tertiary)** - Priority 3 — `transcode.skatehive.app/oracle/*` (slow CPU, last resort)
+
+Measured on a 34 MB 1080p clip (ffmpeg time): OVH 11.8 s, Mac Mini 7.6 s, Oracle 146 s.
+The OVH group in the upstream list comes from SkateHive/skatehive-api#81; until that and skatehive3.0#349 are merged, the entry at the root of `transcode.skatehive.app` may still be labelled "Oracle (Primary)" even though it is served by OVH.
 
 ## Health Check Logic
 
@@ -162,15 +168,15 @@ curl -s http://localhost:3000/api/status | jq -r '"Status: \(.status | ascii_upc
 ## Known Issues
 
 ### Mac Mini Services
-When minivlad (Mac Mini M4) is offline, the following services will timeout:
+When the Mac Mini M4 is offline, the following services will timeout:
 - Mac Mini IG
 - Signup Signer
 - Mac Mini M4 (Secondary) video transcoding
 
-**Impact**: System continues with fallback services (Oracle + Raspberry Pi).
+**Impact**: System continues with the other transcoders (OVH primary, Oracle last resort).
 
 ### Health Endpoint URLs
-- **Oracle**: Uses `/healthz` (not `/health`)
+- **Transcoders (OVH / Oracle)**: Use `/healthz` (not `/health`)
 - **Video services**: Use `/video/healthz` path
 - **Instagram services**: Use `/instagram/healthz` path
 

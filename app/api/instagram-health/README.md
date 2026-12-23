@@ -22,24 +22,24 @@ Checks health of all Instagram download servers.
   "healthy": true,
   "servers": [
     {
-      "server": "https://minivlad.tail83ea3e.ts.net",
+      "server": "https://transcode.skatehive.app/macmini",
       "healthy": true,
       "status": 200
     },
     {
-      "server": "https://vladsberry.tail83ea3e.ts.net",
+      "server": "<raspberry-pi tailscale host>",
       "healthy": true,
       "status": 200
     }
   ],
   "healthyServers": [
     {
-      "server": "https://minivlad.tail83ea3e.ts.net",
+      "server": "https://transcode.skatehive.app/macmini",
       "healthy": true,
       "status": 200
     },
     {
-      "server": "https://vladsberry.tail83ea3e.ts.net",
+      "server": "<raspberry-pi tailscale host>",
       "healthy": true,
       "status": 200
     }
@@ -56,8 +56,8 @@ Checks health of all Instagram download servers.
 
 Two fallback servers (in priority order):
 
-1. **Mac Mini M4** (Primary): `https://minivlad.tail83ea3e.ts.net`
-2. **Raspberry Pi** (Secondary): `https://vladsberry.tail83ea3e.ts.net`
+1. **Mac Mini M4** (Primary): `https://transcode.skatehive.app/macmini` (public HTTPS ingress → private tunnel → Mac Mini; replaces the old `minivlad` Tailscale hostname)
+2. **Raspberry Pi** (Secondary): a private Tailscale (`*.ts.net`) hostname hardcoded in `route.ts` — not a public URL and likely unreachable from the production (OVH) server; legacy
 
 ## Health Check Logic
 
