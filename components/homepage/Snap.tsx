@@ -120,21 +120,18 @@ const Snap = React.memo(function Snap(props: SnapProps) {
   const t = useTranslations("privateReader");
   const { discussion } = props;
   const opened = usePrivateProfile()?.read(discussion);
-  if (!opened && hasPrivateContent(discussion)) {
-    return (
-      <Box p={4}>
-        <a href={`/post/${encodeURIComponent(discussion.author)}/${encodeURIComponent(discussion.permlink)}`}>
-          <PrivateCover post={discussion} style={{maxWidth:320}} />
-          🔒 {t("title")} · @{discussion.author}
-        </a>
-      </Box>
-    );
-  }
-  return <PublicSnap {...props} opened={opened} />;
+  // A private snap the viewer can't open keeps the same card as every other
+  // snap (avatar, author, date, menu, actions); only the body is swapped for
+  // the cover linking to the post's reader.
+  const locked = !opened && hasPrivateContent(discussion)
+    ? { label: `🔒 ${t("title")}` }
+    : undefined;
+  return <PublicSnap {...props} opened={opened} locked={locked} />;
 });
 
 function PublicSnap({
   opened,
+  locked,
   discussion,
   onOpen,
   setReply,
@@ -143,7 +140,7 @@ function PublicSnap({
   onDelete,
   hasFollowingThreadRow = false,
   isCommentRow = false,
-}: SnapProps & { opened?: PrivatePayload }) {
+}: SnapProps & { opened?: PrivatePayload; locked?: { label: string } }) {
   const { user: walletUser, aioha } = useAioha();
   const privacy = useTranslations("postPrivacy");
   const router = useRouter();
@@ -458,7 +455,7 @@ function PublicSnap({
   }
 
   async function handleReplyButtonClick(permlink: string) {
-    if (opened) {
+    if (opened || locked) {
       router.push(`/post/${discussion.author}/${permlink}#comments`);
       return;
     }
@@ -588,7 +585,7 @@ function PublicSnap({
                   color={"primary"}
                 />
                 <MenuList bg={"background"} color={"primary"}>
-                  {mounted && !opened && canEditThisPost && (
+                  {mounted && !opened && !locked && canEditThisPost && (
                     <MenuItem
                       onClick={handleEditClick}
                       bg={"background"}
@@ -599,7 +596,7 @@ function PublicSnap({
                     </MenuItem>
                   )}
                   {mounted && effectiveUser === discussion.author && !safeUser && !softPost?.user && discussion.parent_author === "peak.snaps" && discussion.parent_permlink?.startsWith("snap-container-") && (
-                    <MenuItem as="a" href={postPrivacyUrl(discussion.author,discussion.permlink)}>{privacy(opened ? "change" : "encrypt")}</MenuItem>
+                    <MenuItem as="a" href={postPrivacyUrl(discussion.author,discussion.permlink)}>{privacy(opened || locked ? "change" : "encrypt")}</MenuItem>
                   )}
                   {mounted && deletion.canDeleteThisPost && (
                     <MenuItem
@@ -612,7 +609,7 @@ function PublicSnap({
                       Delete
                     </MenuItem>
                   )}
-                  {mounted && !opened && isModerator && (
+                  {mounted && !opened && !locked && isModerator && (
                     <MenuItem
                       onClick={handleOpenIgPreview}
                       bg={"background"}
@@ -642,7 +639,17 @@ function PublicSnap({
             the line for that whole stretch and the chain would read as two
             disconnected stubs on any comment carrying a video. */}
         <Box pl={contentPl}>
-          {!opened && <MediaRenderer mediaContent={media} fullContent={discussion.body} />}
+          {locked ? (
+            <Link
+              href={`/post/${encodeURIComponent(discussion.author)}/${encodeURIComponent(discussion.permlink)}`}
+              display="block"
+              _hover={{ textDecoration: "none", opacity: 0.9 }}
+            >
+              <PrivateCover post={discussion} style={{ aspectRatio: "1200 / 630" }} />
+            </Link>
+          ) : (
+            !opened && <MediaRenderer mediaContent={media} fullContent={discussion.body} />
+          )}
         </Box>
 
         {/* On a comment, body and actions align under the author name, which is
@@ -651,7 +658,13 @@ function PublicSnap({
             column would just be an empty strip down the left of every post. */}
         <Box pl={contentPl}>
           <Box sx={{ p: { marginBottom: "1rem", lineHeight: "1.6" } }}>
-            {opened ? <PrivatePostBody plain={opened} /> : <EnhancedMarkdownRenderer content={text} />}
+            {locked ? (
+              <Text mt={2} fontSize="sm" color="gray">{locked.label}</Text>
+            ) : opened ? (
+              <PrivatePostBody plain={opened} />
+            ) : (
+              <EnhancedMarkdownRenderer content={text} />
+            )}
           </Box>
 
           {!showSlider && (
