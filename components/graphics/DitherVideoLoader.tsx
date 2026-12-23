@@ -8,6 +8,7 @@ import {
   logoField,
   LOGO_CELLS,
   skeletonField,
+  squareRows,
   viewfinderField,
   VX_COLS,
   VX_ROWS,
@@ -26,6 +27,9 @@ type Props = {
    *  cheap getter on the <video> element instead of React state. */
   getBuffered: () => number;
 };
+
+const SKELETON_COLS = 64;
+const SKELETON_ROWS = 36;
 
 const PIXELATED: React.CSSProperties = {
   imageRendering: "pixelated",
@@ -59,18 +63,36 @@ export default function DitherVideoLoader({ hasPoster, getBuffered }: Props) {
         return 0;
       }
     };
-    const stops: Array<() => void> = [];
-    if (hasPoster) {
-      stops.push(mountDither(main, VX_COLS, VX_ROWS, viewfinderField(read), { inks, still: 7.4 }));
-    } else {
-      if (skeletonRef.current) {
-        stops.push(mountDither(skeletonRef.current, 64, 36, skeletonField(), { inks }));
+    // The full-card canvases are stretched to the card, so their row count
+    // follows the card's aspect (square cells): portrait videos stay undistorted.
+    let stops: Array<() => void> = [];
+    let mountedRows = -1;
+    const mount = () => {
+      const { width, height } = root.getBoundingClientRect();
+      const cols = hasPoster ? VX_COLS : SKELETON_COLS;
+      const rows = squareRows(cols, width, height, hasPoster ? VX_ROWS : SKELETON_ROWS);
+      if (rows === mountedRows) return;
+      mountedRows = rows;
+      stops.forEach((stop) => stop());
+      stops = [];
+      if (hasPoster) {
+        stops.push(mountDither(main, VX_COLS, rows, viewfinderField(read, rows), { inks, still: 7.4 }));
+      } else {
+        if (skeletonRef.current) {
+          stops.push(mountDither(skeletonRef.current, SKELETON_COLS, rows, skeletonField(), { inks }));
+        }
+        loadLogoMask();
+        stops.push(mountDither(main, LOGO_CELLS, LOGO_CELLS, logoField(), { inks, still: 2.1 }));
       }
-      loadLogoMask();
-      stops.push(mountDither(main, LOGO_CELLS, LOGO_CELLS, logoField(), { inks, still: 2.1 }));
-    }
-    stops.push(mountDither(bar, 120, 2, bufferField(read), { inks }));
-    return () => stops.forEach((stop) => stop());
+      stops.push(mountDither(bar, 120, 2, bufferField(read), { inks }));
+    };
+    mount();
+    const resize = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(mount);
+    resize?.observe(root);
+    return () => {
+      resize?.disconnect();
+      stops.forEach((stop) => stop());
+    };
   }, [hasPoster]);
 
   return (

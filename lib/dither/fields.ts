@@ -118,10 +118,20 @@ const GLYPH: Record<string, string> = {
 export const VX_COLS = 72;
 export const VX_ROWS = 40;
 
+/**
+ * Rows that keep cells square for a box of the given size at a fixed column
+ * count. The canvas is stretched to the box, so a fixed grid deformed portrait
+ * videos; deriving rows from the box's aspect keeps every cell square.
+ */
+export function squareRows(cols: number, width: number, height: number, fallback: number): number {
+  if (!(width > 0) || !(height > 0)) return fallback;
+  return Math.min(cols * 3, Math.max(Math.round(cols * 0.42), Math.round((cols * height) / width)));
+}
+
 /** Fisheye corners, blinking REC, timecode, battery; BUF shows the real buffer. */
-export const viewfinderField = (getBuffered: () => number): Frame => {
+export const viewfinderField = (getBuffered: () => number, rows = VX_ROWS): Frame => {
   const C = VX_COLS;
-  const R = VX_ROWS;
+  const R = rows;
   const base = new Float32Array(C * R);
   const m = new Float32Array(C * R);
   const set = (a: Float32Array, x: number, y: number, v: number) => {
