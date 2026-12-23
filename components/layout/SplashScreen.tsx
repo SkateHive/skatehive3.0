@@ -40,6 +40,7 @@ export default function SplashScreen({ onFinish }: { onFinish: () => void }) {
 
   return (
     <div
+      id="splash-overlay"
       aria-hidden="true"
       style={{
         position: "fixed",

@@ -225,6 +225,15 @@ export default function RootLayout({
             />
           </div>
         </div>
+        {/* Failsafe, independent of React: if the app hasn't taken over the
+            splash within 8 s (hydration stuck or very slow), show the
+            server-rendered page instead of a black screen. See globals.css. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "setTimeout(function(){document.documentElement.classList.add('splash-timeout')},8000)",
+          }}
+        />
         <div id="app-root" style={{ display: "none" }}>
           <ColorModeScript initialColorMode="dark" />
           <RootLayoutClient>{children}</RootLayoutClient>
