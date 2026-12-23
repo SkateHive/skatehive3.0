@@ -52,7 +52,6 @@ function SiteLayout({
   children: React.ReactNode;
 }) {
   const [loading, setLoading] = useState(true);
-  const [isHydrated, setIsHydrated] = useState(false);
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const {
     isOpen: isAirdropOpen,
@@ -60,10 +59,6 @@ function SiteLayout({
     onClose: onAirdropClose,
   } = useDisclosure();
   const [leaderboardData, setLeaderboardData] = useState<SkaterData[]>([]);
-
-  useEffect(() => {
-    setIsHydrated(true);
-  }, []);
 
   // Lazy-load leaderboard data only when airdrop modal opens
   useEffect(() => {
@@ -120,10 +115,13 @@ function SiteLayout({
   }, []);
 
   // The splash is an overlay on the already mounted tree: swapping the tree for
-  // it remounted every provider and repeated all first-load requests.
+  // it remounted every provider and repeated all first-load requests. It is
+  // rendered from the first (server) render on, so it already covers the page
+  // when #app-root is revealed; gating it on hydration let the feed show for a
+  // moment before the splash.
   return (
     <>
-      {isHydrated && loading && <SplashScreen onFinish={() => setLoading(false)} />}
+      {loading && <SplashScreen onFinish={() => setLoading(false)} />}
       {!loading && <InitFrameSDK />}
       <Providers>
         <NotificationProvider>
