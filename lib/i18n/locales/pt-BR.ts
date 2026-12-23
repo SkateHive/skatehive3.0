@@ -907,6 +907,9 @@ export const ptBR = {
   },
   videoUploader: {
     roasts: {
+      ovh1: "O servidor OVH comeu teu clipe e pediu mais.",
+      ovh2: "O OVH tá grindando um corrimão, tenta de novo.",
+      ovh3: "O OVH tomou um tombo. Já levanta.",
       oracle1: 'O Oráculo falou... e disse "não rola".',
       oracle2: 'O Oráculo decidiu tirar uma soneca cósmica.',
       oracle3: 'O Oráculo fez um Morpheus e se desconectou.',

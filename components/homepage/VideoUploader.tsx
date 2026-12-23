@@ -55,7 +55,7 @@ interface ErrorDetails {
 
 // Roast count configuration for random selection
 const ROAST_COUNTS: Record<string, number> = {
-  oracle: 3, macmini: 3, pi: 3, pinata: 3, all: 8
+  ovh: 3, oracle: 3, macmini: 3, pi: 3, pinata: 3, all: 8
 };
 
 /**

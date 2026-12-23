@@ -908,6 +908,9 @@ export const lg = {
   },
   videoUploader: {
     roasts: {
+      ovh1: "The OVH box ate your clip and asked for seconds.",
+      ovh2: "OVH is grinding a rail somewhere, try again.",
+      ovh3: "OVH took a slam. It'll get back up.",
       oracle1: "The Oracle has spoken... and it said 'nope'.",
       oracle2: 'Oracle decided to take a cosmic nap.',
       oracle3: 'Oracle went full Morpheus and unplugged itself.',

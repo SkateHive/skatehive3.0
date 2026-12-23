@@ -907,6 +907,9 @@ export const es = {
   },
   videoUploader: {
     roasts: {
+      ovh1: "El servidor OVH se comió tu clip y pidió más.",
+      ovh2: "OVH anda grindeando un rail, intenta de nuevo.",
+      ovh3: "OVH se dio un slam. Ya se levanta.",
       oracle1: 'El Oráculo ha hablado... y dijo "nel".',
       oracle2: 'El Oráculo decidió tomarse una siesta cósmica.',
       oracle3: 'El Oráculo hizo un Morpheus y se desconectó.',
