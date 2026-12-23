@@ -53,6 +53,7 @@ function assertTrue(condition: boolean, message?: string) {
 }
 
 process.env.PINATA_JWT = "test-jwt";
+process.env.NEXT_PUBLIC_PINATA_API_URL = "https://api.pinata.cloud";
 
 const realFetch = globalThis.fetch;
 const realError = console.error;

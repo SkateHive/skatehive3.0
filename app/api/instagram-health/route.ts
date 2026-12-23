@@ -1,14 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-// Instagram server configuration - only public servers that users can access
-const getInstagramServers = () => {
-  const isDevelopment = process.env.NODE_ENV === 'development';
-
-  return [
-    'https://transcode.skatehive.app/macmini',        // Mac Mini M4 (primary)
-    'https://vladsberry.tail83ea3e.ts.net'      // Raspberry Pi (secondary)
-  ];
-};
+// Instagram downloader servers (public). The Mac Mini is reached through the
+// transcode.skatehive.app ingress; the old Raspberry Pi Tailscale host is gone.
+const getInstagramServers = () => [
+  'https://transcode.skatehive.app/macmini', // Mac Mini M4
+];
 
 const INSTAGRAM_SERVERS = getInstagramServers();
 

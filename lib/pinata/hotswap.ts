@@ -45,10 +45,14 @@
  */
 
 import { APP_CONFIG } from '@/config/app.config';
+import { isPinataCloud } from '@/lib/pinata/api';
 
 const PINATA_API = 'https://api.pinata.cloud/v3/ipfs/swap';
 
 function getJwt(): string {
+    // Hot swaps are a Pinata v3 feature. On the self-hosted pinning service
+    // PINATA_JWT is our own token: never send it to api.pinata.cloud.
+    if (!isPinataCloud()) throw new Error('Hot swaps need Pinata; the self-hosted pinning service does not support them');
     const jwt = process.env.PINATA_JWT;
     if (!jwt) throw new Error('PINATA_JWT not configured');
     return jwt;
