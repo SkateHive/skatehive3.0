@@ -158,6 +158,18 @@ body.show-splash #splash-root {
   display: block;
 }
 
+/* Failsafe from app/layout.tsx: after 8 s without the app taking over, drop
+   both splash layers and show the server-rendered page. Declared after the
+   show-splash rules so it wins at equal specificity. */
+html.splash-timeout #splash-root,
+html.splash-timeout #splash-overlay {
+  display: none !important;
+}
+
+html.splash-timeout #app-root {
+  display: block !important;
+}
+
 @font-face {
   font-family: 'Joystix';
   src: url('/fonts/joystix.woff2') format('woff2'),
