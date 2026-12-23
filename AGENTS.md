@@ -13,7 +13,7 @@ This repository contains the **Skatehive 3.0** web application. It is a Next.js 
 - **Wagmi** and **Viem** for Ethereum connectivity
 - **Aioha** for Hive authentication and wallet support
 - TypeScript is enabled via `tsconfig.json`.
-- Production (`skatehive.app`, `www`) runs on Skatehive's own OVH server (Docker + nginx with CDN-style caching), built from `main`. Deploys are manual: merge to `main`, then run the server's install script (see `DEPLOYMENT.md`). Vercel no longer serves production; only `dev.skatehive.app` (and preview builds) still deploy on Vercel.
+- Production (`skatehive.app`, `www`) runs on Skatehive's own OVH server (Docker + nginx with CDN-style caching), built from `main`. Merging to `main` deploys: the server checks `main` every 2 minutes and rolls back by itself if the new version is unhealthy. Env vars live on the server and don't follow the code: flag any new env before merging (see `DEPLOYMENT.md`). Vercel no longer serves production; only `dev.skatehive.app` (and preview builds) still deploy on Vercel.
 - Scheduled jobs run from the server's cron (`/api/cron` daily at 00:00 UTC), not Vercel Cron.
 
 ## Local setup

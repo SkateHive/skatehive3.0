@@ -20,7 +20,7 @@ Skatehive 3.0 is a Next.js application for the [Skatehive](https://www.skatehive
 - **Blockchain:**
   - **Hive:** Aioha (auth/wallet)
   - **Ethereum:** Wagmi, Viem
-- **Deployment:** Production (`skatehive.app`) on Skatehive's own OVH server (Docker + nginx), deployed manually from `main`; server cron runs `/api/cron` daily. `dev.skatehive.app` stays on Vercel. See `DEPLOYMENT.md`.
+- **Deployment:** Production (`skatehive.app`) on Skatehive's own OVH server (Docker + nginx), auto-deployed from `main` (merge = deploy; new env vars must be added on the server first); server cron runs `/api/cron` daily. `dev.skatehive.app` stays on Vercel. See `DEPLOYMENT.md`.
 
 ### Local Development Setup
 

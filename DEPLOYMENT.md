@@ -140,17 +140,26 @@ pnpm start
 `skatehive.app` (and `www`) runs on Skatehive's own OVH server: the app is
 built into a Docker image from GitHub and served behind nginx with CDN-style
 caching. `api.skatehive.app` (the separate skatehive-api repo) runs on the same
-server. Vercel no longer serves these domains and there is no automatic Vercel
-deploy for them.
+server. Vercel no longer serves these domains.
 
-To deploy:
-1. Merge to `main`
-2. On the server, run `sudo /home/ubuntu/kit13/server/install-web.sh site`
-   (`... install-web.sh api` for api.skatehive.app). It pulls from GitHub and
-   rebuilds the container.
+**Merging to `main` deploys.** An auto-deploy on the server checks `main` of
+skatehive3.0 and skatehive-api every 2 minutes. When it moved, it runs the
+install script (Docker build with cache, about 1.5 to 7 minutes) and swaps the
+container. If the new container doesn't come up healthy, or `/manifest.json`
+doesn't answer 200 (a check that `public/` shipped), it rolls back to the
+previous image on its own. A commit that failed is not retried until `main`
+moves again. Log: `/var/log/skatehive-autodeploy.log` on the server.
+
+The image uses Next's `output: 'standalone'`: `.next/standalone` with
+`.next/static` and the contents of `public/` copied next to `server.js`.
+
+A manual run is still possible on the server:
+`sudo /home/ubuntu/kit13/server/install-web.sh site` (or `api`).
 
 Production env vars live on the server in `/opt/web/<app>/app.env` (root, mode
-600) — not in the Vercel dashboard.
+600), not in the Vercel dashboard, and they don't change on their own. **Before
+merging anything that needs a new or changed env var, ask whoever runs the
+server to add it first**, or the auto-deploy ships code without its config.
 
 `dev.skatehive.app` and preview builds still deploy on Vercel.
 
@@ -224,8 +233,10 @@ For a self-hosted install, set up the following cron jobs:
 If you need to rollback to a previous version:
 
 ### Skatehive production (OVH server)
-1. Revert the bad change on `main` (or point the deploy at the previous commit)
-2. Re-run `sudo /home/ubuntu/kit13/server/install-web.sh site` on the server
+1. Revert the bad change on `main`; the auto-deploy ships the revert within a
+   few minutes.
+2. A deploy that fails its health check already rolls back by itself. To pin a
+   previous commit by hand, run the install script on the server for that ref.
 
 (Vercel "Promote to Production" only applies to `dev.skatehive.app` now.)
 

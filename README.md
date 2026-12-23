@@ -153,4 +153,4 @@ For more details on the translation system, see `AGENTS.md` → "Translation sys
 
 ## Deployment
 
-Production (`skatehive.app`) runs on Skatehive's own OVH server (Docker + nginx), built from `main`; deploys are a manual step on the server after merging, and scheduled jobs run from the server's cron. `dev.skatehive.app` still deploys on [Vercel](https://vercel.com). Any host that runs the standard Next.js build (`pnpm build && pnpm start`) works. See [DEPLOYMENT.md](DEPLOYMENT.md).
+Production (`skatehive.app`) runs on Skatehive's own OVH server (Docker + nginx), built from `main`; merging to `main` deploys automatically within a few minutes, and scheduled jobs run from the server's cron. `dev.skatehive.app` still deploys on [Vercel](https://vercel.com). Any host that runs the standard Next.js build (`pnpm build && pnpm start`) works. See [DEPLOYMENT.md](DEPLOYMENT.md).
