@@ -27,7 +27,7 @@ export interface ProcessingResult {
   thumbnailUrl?: string;
   error?: string;
   /** Which server(s) failed. 'pi' is retained for the error-demo panel only. */
-  failedServer?: "macmini" | "oracle" | "pi" | "all";
+  failedServer?: "ovh" | "macmini" | "oracle" | "pi" | "all";
   /** HTTP status code if applicable */
   statusCode?: number;
   /** Structured error type for UI routing */
@@ -42,7 +42,7 @@ export interface ProcessingResult {
 }
 
 /** Server type identifiers. 'pi' is retained for the error-demo panel only. */
-export type ServerKey = "macmini" | "oracle" | "pi";
+export type ServerKey = "ovh" | "macmini" | "oracle" | "pi";
 
 export interface ServerConfig {
   key: ServerKey;

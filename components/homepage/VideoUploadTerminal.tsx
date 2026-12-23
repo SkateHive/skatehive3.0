@@ -160,6 +160,7 @@ const SkateboardLoader = ({ serverName, progress = 0, stage }: { serverName?: st
 
 const ServerIcon = ({ server, status }: { server: string; status?: string }) => {
   const icons: Record<string, string> = {
+    ovh: "🛹",
     oracle: "🔮",
     macmini: "🍎",
     pi: "🫐",

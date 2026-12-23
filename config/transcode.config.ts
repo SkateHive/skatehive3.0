@@ -11,16 +11,20 @@
  * which powers https://api.skatehive.app/api/status. All servers run the same
  * video-transcoder codebase.
  *
- * Priority order: Oracle → Mac Mini M4.
- * Oracle handles direct uploads; Mac Mini uses the same HTTPS ingress through
- * a supervised, loopback-only private tunnel. Neither route relies on Funnel.
+ * Priority order: OVH → Mac Mini M4 → Oracle.
+ * transcode.skatehive.app is the OVH server (8 cores, pins to our own IPFS node).
+ * Its nginx forwards /macmini/* and /oracle/* to the old Oracle ingress, which
+ * reaches the Mac Mini through a supervised, loopback-only private tunnel, so
+ * every route is one public HTTPS host. None relies on Funnel.
+ * Measured 2026-12-22 on a 34 MB 1080p clip (ffmpeg time): OVH 11.8 s,
+ * Mac Mini 7.6 s, Oracle 146 s.
  * IMPORTANT: video blobs must be uploaded directly to transcoder hosts. Do not
  * proxy uploads through Vercel/API routes; serverless body limits turn normal
  * phone clips into 413 FUNCTION_PAYLOAD_TOO_LARGE failures before Mac Mini sees them.
  */
 
 /** Stable identifier for a transcoding server, used across UI + upload chain. */
-export type TranscodeServerKey = 'macmini' | 'oracle';
+export type TranscodeServerKey = 'ovh' | 'macmini' | 'oracle';
 
 export interface TranscodeServer {
   /** Stable identifier used across UI + upload chain */
@@ -30,7 +34,7 @@ export interface TranscodeServer {
   /** Human-readable name — matches api.skatehive.app */
   name: string;
   /** Short display label for the fallback chain */
-  label: 'PRIMARY' | 'SECONDARY';
+  label: 'PRIMARY' | 'SECONDARY' | 'TERTIARY';
   /** Emoji used in the upload terminal UI */
   emoji: string;
   /** Base URL — endpoints derive as `${baseUrl}/healthz|transcode|progress` */
@@ -51,16 +55,16 @@ export interface TranscodeServer {
 
 export const TRANSCODE_SERVERS: TranscodeServer[] = [
   {
-    key: 'oracle',
+    key: 'ovh',
     priority: 1,
-    name: 'Oracle (Primary)',
+    name: 'OVH (Primary)',
     label: 'PRIMARY',
-    emoji: '🔮',
+    emoji: '🛹',
     baseUrl: 'https://transcode.skatehive.app',
     healthUrl: 'https://transcode.skatehive.app/healthz',
     transcodeUrl: 'https://transcode.skatehive.app/transcode',
     useProxy: false, // Public endpoint — browser can POST directly
-    note: 'Public IP — direct primary upload',
+    note: 'OVH server — direct primary upload, pins to the Skatehive IPFS node',
   },
   {
     key: 'macmini',
@@ -71,7 +75,19 @@ export const TRANSCODE_SERVERS: TranscodeServer[] = [
     baseUrl: 'https://transcode.skatehive.app/macmini/video',
     healthUrl: 'https://transcode.skatehive.app/macmini/video/healthz',
     transcodeUrl: 'https://transcode.skatehive.app/macmini/video/transcode',
-    useProxy: false, // Direct browser upload — avoids Vercel body limits
+    useProxy: false, // Direct browser upload — avoids serverless body limits
     note: 'HTTPS ingress → private tunnel → Mac Mini',
+  },
+  {
+    key: 'oracle',
+    priority: 3,
+    name: 'Oracle (Tertiary)',
+    label: 'TERTIARY',
+    emoji: '🔮',
+    baseUrl: 'https://transcode.skatehive.app/oracle',
+    healthUrl: 'https://transcode.skatehive.app/oracle/healthz',
+    transcodeUrl: 'https://transcode.skatehive.app/oracle/transcode',
+    useProxy: false,
+    note: 'Oracle worker behind the OVH ingress — last resort (slow CPU)',
   },
 ];
