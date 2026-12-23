@@ -234,7 +234,8 @@ Production no longer deploys on Vercel (only `dev.skatehive.app` does).
    DEFAULT_HIVE_POSTING_KEY=5K...
    ```
 
-2. Redeploy on the server:
+2. Redeploy: merging to `main` deploys automatically. An env-only change needs
+   a manual run on the server, since `main` didn't move:
    ```bash
    sudo /home/ubuntu/kit13/server/install-web.sh site
    ```
