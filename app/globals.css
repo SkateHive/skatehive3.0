@@ -152,8 +152,10 @@ body.show-splash #splash-root {
   display: block !important;
 }
 
+/* Visible from the first paint (before JS); RootLayoutClient hides it once the
+   app has hydrated under the SplashScreen overlay. */
 #splash-root {
-  display: none;
+  display: block;
 }
 
 @font-face {

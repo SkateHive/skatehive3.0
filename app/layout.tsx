@@ -219,9 +219,9 @@ export default function RootLayout({
             <Image
               src="/SKATE_HIVE_VECTOR_FIN.svg"
               alt="Skatehive"
-              height={80}
-              width={80}
-              style={{ height: "80px" }}
+              height={250}
+              width={250}
+              style={{ width: "250px", height: "auto" }}
             />
           </div>
         </div>

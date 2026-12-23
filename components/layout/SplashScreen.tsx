@@ -1,13 +1,19 @@
 "use client";
-import { Box, Center, Image } from "@chakra-ui/react";
 import { useEffect, useState } from "react";
 
+/**
+ * Overlay shown while the app settles on first load. Plain elements and inline
+ * styles (no Chakra) so it renders identically on the server and the client:
+ * it is part of the first render and already covers the page when #app-root
+ * is revealed. It matches the static #splash-root in app/layout.tsx so the
+ * hand-off between them is invisible.
+ */
 export default function SplashScreen({ onFinish }: { onFinish: () => void }) {
   const [show, setShow] = useState(true);
   const [fadeOut, setFadeOut] = useState(false);
 
   useEffect(() => {
-    // A fixed timer, not window "load": the page now mounts under the splash and
+    // A fixed timer, not window "load": the page mounts under the splash and
     // its images would hold "load" back. The page stays out of Tab/AT reach meanwhile.
     const app = document.getElementById("app-root");
     app?.setAttribute("inert", "");
@@ -33,27 +39,25 @@ export default function SplashScreen({ onFinish }: { onFinish: () => void }) {
   if (!show) return null;
 
   return (
-    <Box
-      position="fixed"
-      top="0"
-      left="0"
-      width="100vw"
-      height="100vh"
-      background="#000"
-      display="flex"
-      alignItems="center"
-      justifyContent="center"
-      zIndex="9999"
-      opacity={fadeOut ? 0 : 1}
-      transition="opacity 0.5s ease"
+    <div
+      aria-hidden="true"
+      style={{
+        position: "fixed",
+        inset: 0,
+        width: "100vw",
+        height: "100vh",
+        background: "#000",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        zIndex: 9999,
+        opacity: fadeOut ? 0 : 1,
+        transition: "opacity 0.5s ease",
+        pointerEvents: fadeOut ? "none" : "auto",
+      }}
     >
-      <Center flexDirection="column">
-        <Image
-          src="/SKATE_HIVE_VECTOR_FIN.svg"
-          alt="Skatehive Logo"
-          width="250px"
-        />
-      </Center>
-    </Box>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src="/SKATE_HIVE_VECTOR_FIN.svg" alt="" width={250} style={{ width: 250, height: "auto" }} />
+    </div>
   );
 }
