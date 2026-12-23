@@ -367,6 +367,12 @@ const VideoRenderer = ({ src, fallbackSrcs = [], skipThumbnailLoad, disableAutop
   const [progress, setProgress] = useState(0);
   const [hoverTime, setHoverTime] = useState<number | null>(null);
   const [isVideoLoaded, setIsVideoLoaded] = useState(false);
+  // The loader stays a moment after the video can play, turning into it.
+  const [loaderDone, setLoaderDone] = useState(false);
+  const handleLoaderDone = useCallback(() => setLoaderDone(true), []);
+  useEffect(() => {
+    if (!isVideoLoaded) setLoaderDone(false);
+  }, [isVideoLoaded]);
   const [shouldLoop, setShouldLoop] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [currentSrc, setCurrentSrc] = useState(src);
@@ -806,8 +812,15 @@ const VideoRenderer = ({ src, fallbackSrcs = [], skipThumbnailLoad, disableAutop
           onClick={(e) => e.stopPropagation()}
           style={VIDEO_STYLE}
         />
-        {!isVideoLoaded && !hasError && showLoadingMatrix && (
-          <DitherVideoLoader hasPoster={!!poster} getBuffered={getBuffered} />
+        {!loaderDone && !hasError && showLoadingMatrix && (
+          <DitherVideoLoader
+            key={currentSrc}
+            poster={poster}
+            seed={src ?? currentSrc ?? ""}
+            getBuffered={getBuffered}
+            ready={isVideoLoaded}
+            onRevealEnd={handleLoaderDone}
+          />
         )}
         {provenance && (
           <span
