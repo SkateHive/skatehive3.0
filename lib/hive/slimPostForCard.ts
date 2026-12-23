@@ -49,3 +49,14 @@ export function slimPostForCard<T extends object>(post: T): T {
 
   return { ...post, body: [head, ...extras].join("\n\n") };
 }
+
+/**
+ * Drop the vote list from a listing post. A busy post carries hundreds of
+ * `{voter, rshares}` entries, which made up about half of a cached tag page.
+ * The listing reloads the posts in the browser (one bridge call) to restore
+ * the vote count and "you voted" state, and the vote list popover already
+ * fetches the full votes when it opens.
+ */
+export function withoutVotes<T extends object>(post: T): T {
+  return "active_votes" in post ? { ...post, active_votes: [] } : post;
+}

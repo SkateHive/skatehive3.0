@@ -1,9 +1,11 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import { Box, Heading, Text } from "@chakra-ui/react";
 import { Discussion } from "@hiveio/dhive";
 import PostGrid from "@/components/blog/PostGrid";
 import Link from "next/link";
+import HiveClient from "@/lib/hive/hiveclient";
 
 interface TagPageClientProps {
   tag: string;
@@ -20,7 +22,30 @@ export default function TagPageClient({
   tag,
   initialPosts,
 }: TagPageClientProps) {
-  const posts = initialPosts as unknown as Discussion[];
+  // The cached page ships the posts without votes (see withoutVotes). Load
+  // them again here so vote counts and "you voted" are right; until then the
+  // cards show the server copy.
+  const [posts, setPosts] = useState(initialPosts as unknown as Discussion[]);
+  useEffect(() => {
+    setPosts(initialPosts as unknown as Discussion[]);
+    if (initialPosts.length === 0) return;
+    let active = true;
+    HiveClient.call("bridge", "get_ranked_posts", {
+      sort: "created",
+      tag,
+      limit: initialPosts.length,
+      observer: "",
+    })
+      .then((fresh: Discussion[] | null) => {
+        if (active && Array.isArray(fresh) && fresh.length > 0) setPosts(fresh);
+      })
+      .catch(() => {
+        // Keep the server copy; only vote counts are missing.
+      });
+    return () => {
+      active = false;
+    };
+  }, [tag, initialPosts]);
 
   return (
     <Box

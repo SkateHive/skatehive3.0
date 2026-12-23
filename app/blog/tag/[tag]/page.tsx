@@ -2,7 +2,7 @@ import { Metadata } from "next";
 import { APP_CONFIG, HIVE_CONFIG } from "@/config/app.config";
 import { notFound, permanentRedirect } from "next/navigation";
 import { getRankedPostsByTag } from "@/lib/hive/server-content";
-import { slimPostForCard } from "@/lib/hive/slimPostForCard";
+import { slimPostForCard, withoutVotes } from "@/lib/hive/slimPostForCard";
 import { safeJsonLdStringify } from "@/lib/utils/safeJsonLd";
 import TagPageClient from "./TagPageClient";
 
@@ -187,7 +187,7 @@ export default async function TagPage(props: Props) {
           __html: safeJsonLdStringify(collectionJsonLd),
         }}
       />
-      <TagPageClient tag={decodedTag} initialPosts={posts.map(slimPostForCard)} />
+      <TagPageClient tag={decodedTag} initialPosts={posts.map((post) => withoutVotes(slimPostForCard(post)))} />
     </>
   );
 }
