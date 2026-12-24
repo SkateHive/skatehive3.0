@@ -99,7 +99,17 @@ const nextConfig = {
         minimumCacheTTL: 31536000,
     },
 
+    // ISR and data-cache entries rendered at request time live only in memory,
+    // in an LRU capped at this size. The self-hosted server used to also write
+    // each one under .next/server/app inside the container, with no limit: every
+    // /post, /user, /spot and /embed page visited added files until the cache
+    // reached 32 GB and filled the production disk. Losing the cache on restart
+    // only costs a re-render; pages prerendered at build are still read from disk.
+    cacheMaxMemorySize: 64 * 1024 * 1024,
+
     experimental: {
+        // See cacheMaxMemorySize above: keep runtime ISR writes off the disk.
+        isrFlushToDisk: false,
         serverActions: {
             bodySizeLimit: '200mb', // Increase the body size limit for large video uploads
         },
