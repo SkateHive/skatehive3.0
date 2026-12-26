@@ -106,6 +106,8 @@ const nextConfig = {
     // reached 32 GB and filled the production disk. Losing the cache on restart
     // only costs a re-render; pages prerendered at build are still read from disk.
     cacheMaxMemorySize: 64 * 1024 * 1024,
+    // Keeps the build's own pages fresh on disk (a fixed set), see the file.
+    cacheHandler: pathResolve(__dirname, 'cache-handler.cjs'),
 
     experimental: {
         // See cacheMaxMemorySize above: keep runtime ISR writes off the disk.
