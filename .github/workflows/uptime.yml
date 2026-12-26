@@ -1,0 +1,82 @@
+name: Uptime
+
+# Checks production from outside the server. The server has its own alerts (skatehive-alert), but they stop working if
+# the whole machine or its network goes down. A run fails while the site is down; Telegram gets one message when it
+# goes down and one when it is back. GitHub may start scheduled runs several minutes late.
+# To test the message: Actions > Uptime > Run workflow > tick "test".
+
+on:
+  schedule:
+    - cron: "3-59/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      test:
+        description: Send a test message
+        type: boolean
+        default: false
+
+permissions:
+  actions: read
+
+concurrency:
+  group: uptime
+
+jobs:
+  check:
+    if: github.repository == 'SkateHive/skatehive3.0' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs:
+      state: ${{ steps.check.outputs.state }}
+      previous: ${{ steps.previous.outputs.state }}
+      detail: ${{ steps.check.outputs.detail }}
+    steps:
+      - id: check
+        # The Authorization header makes nginx skip its cache: a stale copy must not hide a dead app.
+        run: |
+          for attempt in 1 2 3; do
+            detail=""
+            for url in https://skatehive.app/ https://skatehive.app/blog https://api.skatehive.app/; do
+              code=$(curl -s -m 20 -o /dev/null -w '%{http_code}' -A skatehive-uptime -H 'Authorization: healthcheck' "$url" || true)
+              echo "attempt $attempt: $url $code"
+              [ "$code" = 200 ] || detail="$detail $url ($code)"
+            done
+            [ -z "$detail" ] && break
+            [ "$attempt" = 3 ] || sleep 30
+          done
+          if [ -z "$detail" ]; then echo "state=up"; else echo "state=down"; fi >> "$GITHUB_OUTPUT"
+          echo "detail=$detail" >> "$GITHUB_OUTPUT"
+      - id: previous
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/uptime.yml/runs?branch=main&status=completed&per_page=10" \
+            -q '[.workflow_runs[].conclusion | select(. == "success" or . == "failure")][0] // "success"')
+          if [ "$last" = failure ]; then echo "state=down"; else echo "state=up"; fi >> "$GITHUB_OUTPUT"
+
+  notify:
+    needs: check
+    if: needs.check.outputs.state != needs.check.outputs.previous || inputs.test
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    environment: uptime # holds the Telegram secrets; only main can use it
+    steps:
+      - env:
+          TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          CHAT: ${{ secrets.TELEGRAM_CHAT_ID }}
+          STATE: ${{ needs.check.outputs.state }}
+          PREVIOUS: ${{ needs.check.outputs.previous }}
+          DETAIL: ${{ needs.check.outputs.detail }}
+        run: |
+          if [ "$STATE" = "$PREVIOUS" ]; then text="✅ SkateHive: teste do alerta externo (GitHub). Estado atual: $STATE"
+          elif [ "$STATE" = down ]; then text="🚨 SkateHive fora do ar, visto de fora do servidor:$DETAIL"
+          else text="✅ SkateHive voltou, visto de fora do servidor."; fi
+          printf 'url = "https://api.telegram.org/bot%s/sendMessage"\n' "$TOKEN" |
+            curl -sSf -m 20 --retry 3 -o /dev/null -K - --data-urlencode "chat_id=$CHAT" --data-urlencode "text=$text"
+
+  status:
+    needs: check
+    if: needs.check.outputs.state == 'down'
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Production is down" && exit 1
