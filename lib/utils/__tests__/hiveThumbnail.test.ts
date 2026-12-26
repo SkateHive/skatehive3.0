@@ -1,5 +1,5 @@
 import assert from "assert";
-import { hiveThumbnail, pickCover } from "../hiveThumbnail";
+import { hiveThumbnail, pickCover, spotPhoto } from "../hiveThumbnail";
 
 const GIF =
   "https://ipfs.skatehive.app/ipfs/bafybeigqcudzkynjpgq4pysntsf54ebdffyb3z2radakknsd5jlr4zhaem?filename=skatehive.gif";
@@ -23,6 +23,11 @@ assert.strictEqual(
   "odysee covers use odysee's resizer (the hive proxy answers 403)"
 );
 assert.strictEqual(hiveThumbnail("/ogimage.png"), "/ogimage.png", "local paths pass through");
+
+const HIVE = "https://images.hive.blog/DQmbReJ4vDqg5QgTZ4Hx4n8YPdugPUyc4Wq45T8Keg8EpXK/IMG_3655%202.JPG";
+assert.strictEqual(spotPhoto(HIVE), hiveThumbnail(HIVE, 640), "hive spot photos are resized");
+const IPFS = "https://ipfs.skatehive.app/ipfs/bafkreigszjhubyhrwokdyjejptkgjrs4otn7omszq74av2qlud7stqkmxi";
+assert.strictEqual(spotPhoto(IPFS), IPFS, "other hosts are left alone");
 
 assert.strictEqual(pickCover([GIF, JPG]), JPG, "prefers a still image");
 assert.strictEqual(pickCover([GIF]), GIF, "falls back to the gif");
