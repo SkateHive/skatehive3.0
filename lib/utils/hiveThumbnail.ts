@@ -38,6 +38,11 @@ export function hiveThumbnail(url: string, width = 160): string {
   return `https://images.hive.blog/p/${encoded}?format=${format}&mode=fit&width=${width}`;
 }
 
+/** Card-sized spot photo. Only images.hive.blog resizes; other hosts are used as they are. */
+export function spotPhoto(url: string): string {
+  return /^https:\/\/images\.hive\.blog\//i.test(url) ? hiveThumbnail(url, 640) : url;
+}
+
 /** First image that is not a GIF, else the first image (a GIF). */
 export function pickCover(images: string[]): string | undefined {
   return images.find((u) => !isGifUrl(u)) ?? images[0];

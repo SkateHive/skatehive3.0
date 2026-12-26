@@ -5,6 +5,7 @@ import NextLink from "next/link";
 import NextImage from "next/image";
 import { Box, Flex, Text, Avatar, HStack, Badge } from "@chakra-ui/react";
 import { Discussion } from "@hiveio/dhive";
+import { spotPhoto } from "@/lib/utils/hiveThumbnail";
 import { parseSpotBody } from "@/lib/utils/parseSpotBody";
 import { getPostDate } from "@/lib/utils/GetPostDate";
 import { getPayoutValue } from "@/lib/hive/client-functions";
@@ -76,13 +77,12 @@ function SpotCardImpl({ spot }: SpotCardProps) {
           bg="#0a0a0a"
         >
           <NextImage
-            src={heroImage}
+            src={spotPhoto(heroImage)}
             alt={title}
             fill
             sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
             style={{ objectFit: "cover", transition: "transform 0.3s ease" }}
             onError={() => setImgErrored(true)}
-            unoptimized={heroImage.startsWith("https://ipfs.")}
           />
           {/* Title overlay over a bottom gradient */}
           <Box

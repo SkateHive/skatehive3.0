@@ -113,7 +113,6 @@ const MapSpotCard = forwardRef<HTMLDivElement, MapSpotCardProps>(function MapSpo
               sizes="(max-width: 768px) 100vw, 480px"
               style={{ objectFit: "cover" }}
               onError={() => setImgErrored(true)}
-              unoptimized={cardImage!.startsWith("https://ipfs.")}
             />
             <Box
               position="absolute"

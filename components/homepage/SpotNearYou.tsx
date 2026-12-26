@@ -6,6 +6,7 @@ import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslations } from "@/contexts/LocaleContext";
 import type { FeaturedSpot } from "@/lib/spotmap/featured";
+import { spotPhoto } from "@/lib/utils/hiveThumbnail";
 
 // Rolling "already seen" buffer kept in localStorage so the rotation feels
 // fresh across page navigations and refreshes. We cap it small — once the
@@ -220,12 +221,11 @@ export default function SpotNearYou({ initialSpot = null, fill = false }: SpotNe
           {spot.thumbnail ? (
             <Box position="relative" width="100%" height={fill ? "auto" : "160px"} flex={fill ? "1" : undefined} minHeight="160px" bg="muted">
               <Image
-                src={spot.thumbnail}
+                src={spotPhoto(spot.thumbnail)}
                 alt={spot.name}
                 fill
                 style={{ objectFit: "cover" }}
                 sizes="(max-width: 768px) 100vw, 300px"
-                unoptimized={spot.thumbnail.startsWith("https://ipfs.")}
               />
               {isNearby && Number.isFinite(spot.distance_km) && (
                 <Badge

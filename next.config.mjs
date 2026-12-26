@@ -75,29 +75,12 @@ const nextConfig = {
         } : false,
     },
 
-    // Image optimization domains
-    images: {
-        // Allow any external domain (Next.js will optimize them)
-        remotePatterns: [
-            {
-                protocol: 'https',
-                hostname: '**',
-            },
-            {
-                protocol: 'http',
-                hostname: '**',
-            },
-        ],
-        // Increase allowed image sizes for high-res skate photos
-        deviceSizes: [640, 750, 828, 1080, 1200, 1920, 2048, 3840],
-        imageSizes: [16, 32, 48, 64, 96, 128, 256, 384],
-        // Use Next.js default loader (optimizes all images)
-        loader: 'default',
-        // Formats supported
-        formats: ['image/webp', 'image/avif'],
-        // Allow longer cache (images don't change)
-        minimumCacheTTL: 31536000,
-    },
+    // The image resizer (/_next/image) is off. It fetched and decoded images from
+    // any host inside the server process, which is where Next.js had two
+    // unauthenticated remote code execution holes (GHSA-2xp9-vwfh-vxw4,
+    // GHSA-2464-fhr4-w9xw), and it wrote every result to disk. Only a few spot
+    // photos used it; hiveThumbnail() gives those a resized copy instead.
+    images: { unoptimized: true },
 
     // ISR and data-cache entries rendered at request time live only in memory,
     // in an LRU capped at this size. The self-hosted server used to also write
